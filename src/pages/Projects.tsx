@@ -6,6 +6,7 @@ import type { Project } from '../lib/types'
 import { useAuth } from '../lib/auth'
 import { finishProject, reopenProject } from '../lib/archive'
 import { toast } from '../lib/toast'
+import { importCatalogPack } from '../lib/catalogPack'
 
 const STATUS: Record<string, string> = { new: 'Mới tạo', pages_ready: 'Đã tách trang', classified: 'Đã gom phòng', analyzed: 'Đã phân tích' }
 
@@ -46,6 +47,14 @@ export default function Projects() {
         <input placeholder="Tên dự án, vd: BOH Khách sạn Waldorf Astoria" value={name} onChange={e => setName(e.target.value)} required style={{ flex: 2 }} />
         <input placeholder="Địa điểm" value={loc} onChange={e => setLoc(e.target.value)} style={{ flex: 1 }} />
         <button className="btn primary">+ Tạo dự án</button>
+        <label className="btn ghost" title="Tạo dự án mới từ gói danh mục đã chuẩn bị sẵn (.json: phòng, phối cảnh, vật liệu, vùng khoanh)">📦 Nạp gói danh mục
+          <input id="catalog-pack-input" type="file" accept=".json,application/json" hidden onChange={async ev => {
+            const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return
+            setBusy('pack'); setMsg('')
+            try { const id = await importCatalogPack(f, setMsg); toast('Đã nạp gói danh mục', 'ok'); nav(`/p/${id}/overview`) }
+            catch (er) { alert('Không nạp được gói: ' + String((er as Error).message ?? er)) } finally { setBusy(null); setMsg('') }
+          }} /></label>
+        {busy === 'pack' && <span className="small muted">{msg || 'Đang nạp…'}</span>}
       </form>}
       <div className="grid-cards">
         {list.filter(p => !p.finished_at).map(p => (
