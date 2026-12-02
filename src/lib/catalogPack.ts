@@ -2,6 +2,7 @@
 // vật liệu đầy đủ thông số VN/EN, vùng khoanh trên phối cảnh, ảnh vật liệu). Dùng khi concept quá phức tạp để phần mềm tự đọc:
 // người (hoặc trợ lý) đọc hiểu concept, đóng gói, nạp vào đây rồi người dùng vào kiểm tra. Luôn tạo dự án MỚI, không ghi đè.
 import { supabase, BUCKET } from './supabase'
+import { INTL } from './sections'
 
 type PackEntry = Record<string, any> & { code: string; group_code: string; name_vn: string; mat?: string; mat_extra?: string[]; occ?: { room: string; page?: string; bbox?: number[] }[] }
 export type CatalogPack = {
@@ -47,6 +48,8 @@ export async function importCatalogPack(file: File, log: (m: string) => void): P
     const en_src: Record<string, { vi: string; en: string }> = {}
     for (const p of PAIRS) if (row[`${p}_vn`] && row[`${p}_en`]) en_src[`${p}_en`] = { vi: row[`${p}_vn`], en: row[`${p}_en`] }
     row.en_src = en_src
+    // cột KÍ HIỆU VL: mặc định là chính ký hiệu vật liệu (vd LGT-01) nếu gói không ghi
+    if (!row.product_code && row.code) { const n = String(row.code).split('-').pop(); row.product_code = `${INTL[row.group_code] ?? row.group_code}-${n}` }
     if (e.mat && mat.get(e.mat)) row.mat_view = { img: mat.get(e.mat), region: null }
     if (e.mat_extra?.length) row.mat_extra = e.mat_extra.filter(k => mat.get(k)).map(k => ({ img: mat.get(k), region: null }))
     const x = await must(supabase.from('entries').insert(row).select('id').single()) as any
