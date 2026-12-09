@@ -3,6 +3,7 @@
 /** editorDefault: mặc định người có quyền SỬA dùng được (người chỉ xem phải được admin tích thêm) */
 export const FEATURES: { key: string; label: string; editorDefault?: boolean }[] = [
   { key: 'concept', label: 'Dàn trang concept' },
+  { key: 'duplicate', label: 'Nhân bản dự án (tạo dự án mới giống hệt để làm phương án khác)' },
   { key: 'plan3d', label: 'Soạn mặt bằng & dựng 3D (sửa tường, cột, cửa trên mặt bằng DXF)' },
   { key: 'planlab', label: 'Mặt bằng 2D–3D trong Lập danh mục (tải DXF theo tầng, tô màu phòng, dựng 3D)' },
   { key: 'camplan', label: 'Phóng to phối cảnh + mặt bằng, đặt camera trên mặt bằng (nối ảnh với vị trí)', editorDefault: true },

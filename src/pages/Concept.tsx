@@ -14,6 +14,7 @@ import DeckPageSvg from '../components/DeckPageSvg'
 import { useDeck } from '../lib/useDeck'
 import { STYLES, newDeck } from '../lib/deck'
 import { exportConcept, restoreConcept } from '../lib/conceptBackup'
+import DuplicateProject from '../components/DuplicateProject'
 import { PW, PH } from '../lib/sheetLayout'
 import { toast } from '../lib/toast'
 
@@ -22,7 +23,7 @@ export function ConceptList() {
   const [name, setName] = useState(''), [loc, setLoc] = useState('')
   const nav = useNavigate()
   const [style, setStyle] = useState(STYLES[0].key), [busy, setBusy] = useState('')
-  const { isAdmin } = useAuth()
+  const { isAdmin, can } = useAuth()
   const load = () => supabase.from('projects').select('*').eq('kind', 'concept').order('created_at', { ascending: false }).then(({ data }) => setList((data ?? []) as Project[]))
   useEffect(() => { load() }, [])
   const create = async (e: React.FormEvent) => {
@@ -55,7 +56,7 @@ export function ConceptList() {
           <div key={p.id} className="card project-card">
             <Link to={`/c/${p.id}`}><h3>{p.name}</h3></Link>
             <div className="muted">{p.location}</div>
-            <div className="row between"><span className="pill">Dàn trang concept</span>{isAdmin && <button className="btn ghost sm danger" onClick={() => remove(p)}>Xoá</button>}</div>
+            <div className="row between"><span className="pill">Dàn trang concept</span><span className="row gap">{can('duplicate') && <DuplicateProject p={p} onDone={id => nav(`/c/${id}`)} />}{isAdmin && <button className="btn ghost sm danger" onClick={() => remove(p)}>Xoá</button>}</span></div>
           </div>))}
         {!list.length && <p className="muted">Chưa có bộ concept nào. Tạo mới rồi tải PDF mặt bằng AutoCAD (vector) lên.</p>}
       </div>

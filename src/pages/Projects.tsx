@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth'
 import { finishProject, reopenProject } from '../lib/archive'
 import { toast } from '../lib/toast'
 import { importCatalogPack } from '../lib/catalogPack'
+import DuplicateProject from '../components/DuplicateProject'
 
 const STATUS: Record<string, string> = { new: 'Mới tạo', pages_ready: 'Đã tách trang', classified: 'Đã gom phòng', analyzed: 'Đã phân tích' }
 
@@ -15,7 +16,7 @@ export default function Projects() {
   const [name, setName] = useState('')
   const [loc, setLoc] = useState('')
   const nav = useNavigate()
-  const { canEdit, isAdmin } = useAuth()
+  const { canEdit, isAdmin, can } = useAuth()
   const load = () => supabase.from('projects').select('*').neq('kind', 'concept').order('created_at', { ascending: false }).then(({ data }) => setList((data ?? []) as Project[]))
   useEffect(() => { load() }, [])
   const create = async (e: React.FormEvent) => {
@@ -62,8 +63,8 @@ export default function Projects() {
             <Link to={`/p/${p.id}/overview`}><h3>{p.name}</h3></Link>
             <div className="muted">{p.location}</div>
             <div className="row between"><span className="pill">{STATUS[p.status] ?? p.status}</span>
-              {isAdmin && <span className="row gap">{busy === p.id ? <span className="small muted">{msg || 'Đang nén…'}</span> : <button className="btn ghost sm" disabled={!!busy} onClick={() => finish(p)}>✔ Hoàn tất</button>}
-                <button className="btn ghost sm danger" disabled={!!busy} onClick={() => remove(p)}>Xoá</button></span>}</div>
+              {(isAdmin || can('duplicate')) && <span className="row gap">{can('duplicate') && <DuplicateProject p={p} onDone={id => nav(`/p/${id}/overview`)} />}{isAdmin && (busy === p.id ? <span className="small muted">{msg || 'Đang nén…'}</span> : <button className="btn ghost sm" disabled={!!busy} onClick={() => finish(p)}>✔ Hoàn tất</button>)}
+                {isAdmin && <button className="btn ghost sm danger" disabled={!!busy} onClick={() => remove(p)}>Xoá</button>}</span>}</div>
           </div>
         ))}
         {!list.length && <p className="muted">Chưa có dự án. Tạo dự án rồi tải file concept PDF lên.</p>}
@@ -77,7 +78,7 @@ export default function Projects() {
               <Link to={`/p/${p.id}/overview`}><h3>{p.name}</h3></Link>
               <div className="muted">{p.location}</div>
               <div className="row between"><span className="pill">✔ Hoàn tất {new Date(p.finished_at!).toLocaleDateString('vi-VN')}{p.finish_info ? ` · ${(p.finish_info.before / 1e6).toFixed(0)}→${(p.finish_info.after / 1e6).toFixed(0)} MB` : ''}</span>
-                {isAdmin && <button className="btn ghost sm" onClick={() => reopen(p)}>Mở lại</button>}</div>
+                <span className="row gap">{can('duplicate') && <DuplicateProject p={p} onDone={id => nav(`/p/${id}/overview`)} />}{isAdmin && <button className="btn ghost sm" onClick={() => reopen(p)}>Mở lại</button>}</span></div>
             </div>
           ))}
         </div>
