@@ -26,16 +26,23 @@ export default function ExportTab({ d }: { d: ProjectData }) {
   const { canEdit } = useAuth()
   const dRef = useRef(d); dRef.current = d
   const mk = (x: ProjectData) => ({ project: x.project!, rooms: x.rooms, pages: x.pages, entries: x.entries, occ: x.occ })
-  // Trước khi xuất bản EN / song ngữ: đồng bộ lại toàn bộ tiếng Anh với tiếng Việt để file luôn đúng
+  // Trước khi xuất bản EN / song ngữ: đồng bộ lại tiếng Anh với tiếng Việt.
+  // AI lỗi / hết hạn mức thì KHÔNG chặn việc xuất hay xem trước – chỉ báo để người dùng tự quyết.
+  const syncEn = async (): Promise<{ failed: number; err?: string }> => {
+    if (o.lang === 'vn' || !canEdit) return { failed: 0 }
+    try {
+      const r = await syncEnglish(d.latest() as ProjectData)
+      if (r.done) await d.reload()
+      return { failed: r.failed }
+    } catch (e) { return { failed: 0, err: String((e as Error)?.message ?? e).replace(/^Error:\s*/, '') } }
+  }
   const go = async (label: string, fn: (data: ReturnType<typeof mk>) => Promise<void>) => {
     setBusy(label)
     try {
       await d.reload()   // luôn tải lại toàn bộ dữ liệu mới nhất trước khi xuất
-      if (o.lang !== 'vn' && canEdit) {
-        const r = await syncEnglish(d.latest() as ProjectData)
-        if (r.done) await d.reload()
-        if (r.failed > 0 && !confirm(`Còn ${r.failed} ô tiếng Anh chưa dịch được (AI lỗi hoặc hết hạn mức). Vẫn xuất file?`)) { setBusy(''); return }
-      }
+      const r = await syncEn()
+      if (r.err && !confirm(`Chưa đồng bộ được tiếng Anh: ${r.err}\n\nVẫn xuất file với phần tiếng Anh hiện có?`)) { setBusy(''); return }
+      if (r.failed > 0 && !confirm(`Còn ${r.failed} ô tiếng Anh chưa dịch được (AI lỗi hoặc hết hạn mức). Vẫn xuất file?`)) { setBusy(''); return }
       await fn(mk(d.latest() as ProjectData))
     } catch (e) { alert(String(e)) }
     setBusy('')
@@ -53,13 +60,15 @@ export default function ExportTab({ d }: { d: ProjectData }) {
     await d.reload()
   }
   // Xem trước ngay trong phần mềm (bản HTML giống bản PDF)
-  const [prev, setPrev] = useState<{ html: string } | 'loading' | null>(null)
+  const [prev, setPrev] = useState<{ html: string; warn?: string } | 'loading' | null>(null)
   const preview = async () => {
     setPrev('loading')
     try {
       await d.reload()   // xem trước luôn theo dữ liệu mới nhất (không dùng bản đã tải từ trước)
-      if (o.lang !== 'vn' && canEdit) { const r = await syncEnglish(d.latest() as ProjectData); if (r.done) await d.reload() }
-      setPrev({ html: await buildScheduleHtml(mk(d.latest() as ProjectData), o, false) })
+      const r = await syncEn()
+      const warn = r.err ? `Chưa đồng bộ được tiếng Anh: ${r.err} Bản xem trước lấy theo nội dung hiện có.`
+        : r.failed > 0 ? `Còn ${r.failed} ô tiếng Anh chưa dịch được.` : undefined
+      setPrev({ html: await buildScheduleHtml(mk(d.latest() as ProjectData), o, false), warn })
     } catch (e) { alert(String(e)); setPrev(null) }
   }
   const allShown = allSections().filter(s => (groups.find(g => g.section.key === s.key)?.items.length ?? 0) > 0)
@@ -142,7 +151,8 @@ export default function ExportTab({ d }: { d: ProjectData }) {
         <div className="modal" style={{ width: '95vw', maxWidth: 'none', height: '90vh', display: 'flex', flexDirection: 'column' }}>
           <div className="row between"><h3 style={{ margin: 0 }}>Xem trước bảng danh mục ({n} mã)</h3><button className="btn ghost sm" onClick={() => setPrev(null)}>✕ Đóng</button></div>
           {prev === 'loading' ? <div className="row gap" style={{ padding: 30 }}><span className="spinner" /> Đang dựng bản xem trước…</div>
-            : <iframe title="preview" srcDoc={prev.html} style={{ flex: 1, border: '1px solid #ddd', borderRadius: 8, background: '#fff', marginTop: 8 }} />}
+            : <>{prev.warn && <div className="small" style={{ marginTop: 6, padding: '6px 10px', borderRadius: 6, background: '#fdf0d5', border: '1px solid #e7c98a' }}>⚠ {prev.warn}</div>}
+              <iframe title="preview" srcDoc={prev.html} style={{ flex: 1, border: '1px solid #ddd', borderRadius: 8, background: '#fff', marginTop: 8 }} /></>}
           <div className="small muted" style={{ marginTop: 6 }}>Bản xem trước theo dạng bảng giống file PDF; file Excel có cùng nội dung, bố cục sheet theo lựa chọn ở trên.</div>
         </div></div>}
       <p className="small muted">PDF: trang in mở ra trong tab mới → chọn “Lưu dưới dạng PDF”, khổ A3 ngang; mỗi sheet bắt đầu ở một trang mới.</p>
