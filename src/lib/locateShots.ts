@@ -1,3 +1,4 @@
+import { aiFatal } from './aiMatch'
 // AI BỔ SUNG ẢNH KHOANH CÒN THIẾU – chế độ AN TOÀN.
 // Chỉ làm đúng một việc: với những cặp (vật liệu, phòng) ĐÃ CÓ trong danh mục nhưng chưa có ảnh khoanh, nhờ AI nhìn phối cảnh của phòng và chỉ ra vật liệu ở đâu,
 // rồi ghi trang + khung vào CHÍNH vị trí đã có (chỉ khi vị trí đó chưa có khung). Không tạo mã, không tạo vị trí, không xoá, không đổi phòng/hạng mục/thông tin.
@@ -21,7 +22,7 @@ async function ask(payload: unknown, log: (m: string) => void) {
   for (let attempt = 1; ; attempt++) {
     try { return await callAI('locate_items', payload) }
     catch (e) {
-      if (attempt < 4 && /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|overloaded/i.test(String(e))) { const w = 20 * attempt; log(`Chạm giới hạn AI – chờ ${w}s rồi thử lại…`); await sleep(w * 1000); continue }
+      if (attempt < 4 && !aiFatal(String(e)) && /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|overloaded/i.test(String(e))) { const w = 20 * attempt; log(`Chạm giới hạn AI – chờ ${w}s rồi thử lại…`); await sleep(w * 1000); continue }
       throw e
     }
   }

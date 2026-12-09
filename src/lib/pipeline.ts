@@ -1,3 +1,4 @@
+import { aiFatal } from './aiMatch'
 import { fetchOccurrences } from './occFetch'
 import { compDefault } from './compDefault'
 import { autoPickRoom } from './suggest'
@@ -252,7 +253,7 @@ async function callAIPaced(task: string, payload: unknown, log: Log) {
       return r
     } catch (e) {
       const msg = String(e)
-      if (attempt < 4 && /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|overloaded/i.test(msg)) {
+      if (attempt < 4 && !aiFatal(msg) && /429|RESOURCE_EXHAUSTED|503|UNAVAILABLE|overloaded/i.test(msg)) {
         const wait = 20 * attempt
         log(`    Chạm giới hạn tốc độ miễn phí – chờ ${wait}s rồi thử lại (${attempt}/3)...`)
         await sleep(wait * 1000)

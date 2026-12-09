@@ -56,8 +56,11 @@ export async function aiPickByPattern(key: string, query: HTMLCanvasElement, can
   return out
 }
 
-/** Lỗi AI dễ hiểu: hết hạn mức chi tiêu tháng (spend cap) khác với quá tải tạm thời */
-export const friendly = (m: string) => /spending cap|spend cap/i.test(m) ? 'AI (Gemini) đã hết HẠN MỨC CHI TIÊU THÁNG của dự án Google – không phải lỗi phần mềm. Cách xử lý: mở https://ai.studio/spend → nâng Spend cap của dự án, rồi bấm lại. (Hạn mức tự làm mới đầu tháng sau.)'
+/** Lỗi do tài khoản (hết tiền / hết hạn mức): thử lại cũng vô ích, dừng ngay cho nhanh */
+export const aiFatal = (m: string) => /402|prepayment credits|credits are depleted|spending cap|spend cap/i.test(m)
+/** Lỗi AI dễ hiểu – phân biệt 3 trường hợp hay gặp: hết tiền (credit), hết hạn mức chi tiêu tháng, quá tải tạm thời */
+export const friendly = (m: string) => /402|prepayment credits|credits are depleted/i.test(m) ? 'AI (Gemini) đã HẾT TIỀN TRẢ TRƯỚC (credit) trong tài khoản Google – không phải lỗi phần mềm và không tự hết sau vài phút. Cách xử lý: mở https://ai.studio/projects → nạp thêm credit hoặc bật thanh toán cho dự án, rồi bấm lại.'
+  : /spending cap|spend cap/i.test(m) ? 'AI (Gemini) đã hết HẠN MỨC CHI TIÊU THÁNG của dự án Google – không phải lỗi phần mềm. Cách xử lý: mở https://ai.studio/spend → nâng Spend cap của dự án, rồi bấm lại. (Hạn mức tự làm mới đầu tháng sau.)'
   : /429|RESOURCE_EXHAUSTED|quota/i.test(m) ? 'AI (Gemini) đang quá tải / chạm giới hạn tạm thời – thử lại sau vài phút.' : m
 async function callFn(name: string, body: unknown) {
   const { data: { session } } = await _sb.auth.getSession()

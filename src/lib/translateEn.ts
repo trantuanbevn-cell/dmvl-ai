@@ -1,4 +1,4 @@
-import { friendly } from './aiMatch'
+import { aiFatal, friendly } from './aiMatch'
 // Tự điền các ô tiếng Anh còn TRỐNG từ tiếng Việt. Không bao giờ ghi đè ô tiếng Anh đã có.
 //  1) Từ điển chuyên ngành (viEn.ts) – chạy trong trình duyệt, không AI, dùng cho cụm ngắn đơn giản.
 //  2) Phần còn lại (cụm dài/phức tạp/từ lạ): AI dịch (chỉ quản trị viên) kèm bản nháp của từ điển, rồi qua bộ sửa chính tả tiếng Anh.
@@ -102,7 +102,7 @@ export async function fillByAI(d: ProjectData, items: TrItem[], log: (s: string)
     let res: { id: string; en: string }[] = []
     for (let t = 0; t < 3; t++) {   // quá tải tạm thời → thử lại, lỗi một đợt không làm mất các đợt còn lại
       try { res = await callTranslate(ctx, part.map((p, k) => ({ id: String(k), kind: p.field.replace('_en', ''), vi: p.vi, draft: p.draft && p.draft !== p.vi ? p.draft : undefined }))); lastErr = ''; break }
-      catch (e) { lastErr = String((e as Error).message ?? e); await new Promise(r => setTimeout(r, 4000 * (t + 1))) }
+      catch (e) { lastErr = String((e as Error).message ?? e); if (aiFatal(lastErr)) break; await new Promise(r => setTimeout(r, 4000 * (t + 1))) }
     }
     for (const x of res) { const it = part[Number(x.id)]; if (it && x.en?.trim()) { await put(it, polish(x.en.trim(), it.field, it.vi)); n++ } }
   }
