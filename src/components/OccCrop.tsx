@@ -24,17 +24,20 @@ export default function OccCrop({ d, o, height = 64, maxWidth = 90, arrow = true
   const [ed, setEd] = useState(false)
   const pg = o.page_id ? d.pages.find(p => p.id === o.page_id) : undefined
   const repl = o.view?.img ? d.urls[o.view.img] : undefined
-  // ảnh tải từ máy (không thuộc trang concept) cũng được vẽ khung đỏ + mũi tên và chỉnh được như ảnh trang
-  const standalone = !pg && !!repl
+  // ảnh tải từ máy cũng được vẽ khung đỏ + mũi tên và chỉnh được như ảnh trang:
+  // luôn thế khi hạng mục không thuộc trang concept, hoặc khi người dùng bật "khoanh trên ảnh này"
+  const standalone = !!repl && (!pg || !!o.view?.onImg)
   const dims = useImgDims(standalone ? repl : undefined)
-  const url = pg ? d.urls[pg.image_path] : standalone ? repl : undefined
-  const pw = pg ? pg.width : dims?.w, ph = pg ? pg.height : dims?.h
+  const url = standalone ? repl : pg ? d.urls[pg.image_path] : undefined
+  const pw = standalone ? dims?.w : pg?.width, ph = standalone ? dims?.h : pg?.height
   const vw = standalone ? { ...o.view, img: null } : o.view
   const can = canEdit && !!o.bbox && !!url && (!standalone || !!dims)
   const save = async (r: EditorResult) => {
-    let img = r.keepImg || standalone ? o.view?.img ?? null : null
+    let img = r.keepImg || (standalone && !r.removeImg) ? o.view?.img ?? null : null
     if (r.file) img = await uploadImage(r.file, `${d.project!.id}/crops/${o.id}-${Date.now()}.jpg`)
-    const view = r.view ? { ...r.view, img } : img ? { img } : null
+    // đang khoanh ngay trên ảnh tải lên (hạng mục vẫn thuộc một trang concept) → nhớ cờ onImg
+    const onImg = !!img && !!r.onImg
+    const view = r.view ? { ...r.view, img, onImg: onImg || undefined } : img ? { img, onImg: onImg || undefined } : null
     const patch: Record<string, unknown> = { view, origin: 'manual' }   // đã chỉnh tay → chạy lại phân tích không xoá
     if (r.bbox) patch.bbox = r.bbox.map(v => +v.toFixed(4))
     const { error } = await supabase.from('occurrences').update(patch).eq('id', o.id)
@@ -45,7 +48,7 @@ export default function OccCrop({ d, o, height = 64, maxWidth = 90, arrow = true
     <span className="crop-wrap">
       <Crop url={url} bbox={o.bbox} pageW={pw} pageH={ph} height={height} maxWidth={maxWidth} arrow={arrow} onClick={onClick} active={active} view={vw} replUrl={standalone ? undefined : repl} onEdit={can ? () => setEd(true) : undefined} />
       {can && <button className="crop-edit" title="Chỉnh vùng cắt, mũi tên hoặc thay ảnh" onClick={ev => { ev.stopPropagation(); setEd(true) }}>✎</button>}
-      {ed && <CropEditor mode="occ" baseUrl={url} bbox={o.bbox} pageW={pw} pageH={ph} view={vw} replUrl={standalone ? undefined : repl} onSave={save} onClose={() => setEd(false)} />}
+      {ed && <CropEditor mode="occ" baseUrl={url} bbox={o.bbox} pageW={pw} pageH={ph} view={vw} replUrl={standalone ? undefined : repl} baseIsUpload={standalone} onSave={save} onClose={() => setEd(false)} />}
     </span>
   )
 }

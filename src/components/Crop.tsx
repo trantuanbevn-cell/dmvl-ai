@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { clampBox, contextRegion, viewGeom, type CropViewT } from '../lib/crop'
+import { clampBox, contextRegion, drawsOnRepl, viewGeom, type CropViewT } from '../lib/crop'
 
 /** Hiển thị vùng crop RỘNG (có bối cảnh xung quanh) kèm khung + mũi tên đỏ chỉ vào đối tượng – bằng CSS/SVG, không tạo ảnh mới.
  *  view: phần người dùng đã chỉnh tay (vùng cắt / mũi tên); replUrl: ảnh thay thế do người dùng tải lên */
@@ -10,12 +10,16 @@ function CropView({ url, bbox, pageW, pageH, height = 90, maxWidth = 200, onClic
   clampBox(bbox)
   const def = contextRegion(bbox)
   const W = pageW ?? 1600, H = pageH ?? 1000
-  // khung hiển thị: theo vùng cắt (mặc định hoặc đã chỉnh); ảnh thay thế dùng khung mặc định để giữ bố cục bảng
-  const G = viewGeom(bbox, view?.img && replUrl ? null : view)
-  const sizeReg = view?.img && replUrl ? def : G
+  // ảnh tải từ máy: khoanh ngay trên nó (onRepl) hay chỉ hiện nguyên ảnh
+  const onRepl = drawsOnRepl(view, url, replUrl)
+  const plainRepl = !!(view?.img && replUrl) && !onRepl
+  const src = onRepl ? replUrl : url
+  // khung hiển thị: theo vùng cắt (mặc định hoặc đã chỉnh); ảnh thay nguyên bản dùng khung mặc định để giữ bố cục bảng
+  const G = viewGeom(bbox, plainRepl ? null : view)
+  const sizeReg = plainRepl ? def : G
   let ch = height, cw = (sizeReg.rw * W) / (sizeReg.rh * H) * ch
   if (cw > maxWidth) { cw = maxWidth; ch = cw * (sizeReg.rh * H) / (sizeReg.rw * W) }
-  if (view?.img && replUrl) return (
+  if (plainRepl) return (
     <div className={'crop repl' + (active ? ' active' : '')} onClick={onClick} onDoubleClick={onDouble} title={onDouble ? 'Kích đúp để phóng to' : undefined}
       style={{ width: cw, height: ch, backgroundImage: `url("${replUrl}")`, backgroundSize: 'contain', backgroundPosition: 'center', backgroundColor: '#f3ede6' }} />)
   const { rx, ry, rw, rh } = G
@@ -26,7 +30,7 @@ function CropView({ url, bbox, pageW, pageH, height = 90, maxWidth = 200, onClic
   const head = `${x2},${y2} ${x2 - Math.cos(ang) * hl + Math.sin(ang) * hw},${y2 - Math.sin(ang) * hl - Math.cos(ang) * hw} ${x2 - Math.cos(ang) * hl - Math.sin(ang) * hw},${y2 - Math.sin(ang) * hl + Math.cos(ang) * hw}`
   return (
     <div className={'crop' + (active ? ' active' : '')} onClick={onClick} onDoubleClick={onDouble} title={onDouble ? 'Kích đúp để phóng to' : undefined} style={{
-      width: cw, height: ch, backgroundImage: `url("${url}")`, position: 'relative',
+      width: cw, height: ch, backgroundImage: `url("${src}")`, position: 'relative',
       backgroundSize: `${100 / rw}% ${100 / rh}%`,
       backgroundPosition: `${rw >= 1 ? 0 : (rx / (1 - rw)) * 100}% ${rh >= 1 ? 0 : (ry / (1 - rh)) * 100}%`,
     }}>
@@ -61,7 +65,7 @@ function Lightbox({ url, bbox, pageW, pageH, view, replUrl, onEdit, onClose }: P
       <div className="lb-body" onMouseDown={e => e.stopPropagation()}>
         {!full
           ? <CropView url={url} bbox={bbox} pageW={pageW} pageH={pageH} view={view} replUrl={replUrl} height={Math.round(window.innerHeight * 0.82)} maxWidth={Math.round(window.innerWidth * 0.94)} />
-          : <div className="lb-full"><img loading="lazy" decoding="async" src={url} alt="" draggable={false} /><svg viewBox="0 0 1 1" preserveAspectRatio="none"><rect x={x} y={y} width={w} height={h} fill="none" stroke="#e11d1d" strokeWidth={3} vectorEffect="non-scaling-stroke" /></svg></div>}
+          : <div className="lb-full"><img loading="lazy" decoding="async" src={drawsOnRepl(view, url, replUrl) ? replUrl : url} alt="" draggable={false} /><svg viewBox="0 0 1 1" preserveAspectRatio="none"><rect x={x} y={y} width={w} height={h} fill="none" stroke="#e11d1d" strokeWidth={3} vectorEffect="non-scaling-stroke" /></svg></div>}
       </div>
     </div>, document.body)
 }

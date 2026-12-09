@@ -75,7 +75,11 @@ export function arrowGeomIn(bbox: number[], reg: { rx: number; ry: number; rw: n
 export const arrowGeom = (bbox: number[]) => arrowGeomIn(bbox, contextRegion(bbox))
 
 /** Chỉnh tay một ảnh crop: vùng cắt, mũi tên (toạ độ theo ảnh trang 0..1), ẩn mũi tên, hoặc ảnh thay thế (đường dẫn trong storage) */
-export type CropViewT = { region?: number[] | null; arrow?: { tail: number[]; tip: number[] } | null; noArrow?: boolean; img?: string | null }
+export type CropViewT = { region?: number[] | null; arrow?: { tail: number[]; tip: number[] } | null; noArrow?: boolean; img?: string | null; onImg?: boolean }
+/** Ảnh tải từ máy có được khoanh vùng + mũi tên ngay trên chính nó không?
+ *  - hạng mục không thuộc trang concept (pageUrl trùng replUrl): luôn khoanh trên ảnh đó
+ *  - hạng mục có trang concept nhưng đã thay ảnh: chỉ khi người dùng bật 'khoanh trên ảnh này' (view.onImg) */
+export const drawsOnRepl = (view?: CropViewT | null, pageUrl?: string, replUrl?: string) => !!(view?.img && replUrl && (view.onImg || pageUrl === replUrl))
 const clampN = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 export function viewRegion(bbox: number[], view?: CropViewT | null) {
   if (view?.region && view.region.length === 4) {
@@ -169,8 +173,8 @@ export async function regionCanvas(url: string, region?: number[] | null, maxEdg
 }
 /** Ảnh phối cảnh cuối cùng của một lần xuất hiện: ảnh thay thế nếu có, còn lại là crop có khung + mũi tên (đã chỉnh) */
 export async function viewCanvas(pageUrl: string | undefined, bbox: number[], view: CropViewT | null | undefined, replUrl: string | undefined, maxEdge = 560, bold = false) {
-  // ảnh tải từ máy không thuộc trang concept: pageUrl trùng replUrl → vẽ khung + mũi tên lên chính ảnh đó
-  if (view?.img && replUrl && pageUrl === replUrl) return contextCanvas(replUrl, bbox, maxEdge, true, { ...view, img: null }, bold)
+  // ảnh tải từ máy được khoanh vùng + mũi tên ngay trên chính nó
+  if (drawsOnRepl(view, pageUrl, replUrl)) return contextCanvas(replUrl!, bbox, maxEdge, true, { ...view, img: null }, bold)
   if (view?.img && replUrl) return fitCanvas(replUrl, maxEdge)
   return contextCanvas(pageUrl!, bbox, maxEdge, true, view, bold)
 }
