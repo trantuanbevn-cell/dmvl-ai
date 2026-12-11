@@ -57,5 +57,6 @@ export const matLays = (e: Entry): (Lay | null)[] => ((e.mat_view as any)?.lay ?
 export function boxHtml(items: BoxItem[], lays: (Lay | null | undefined)[], esc: (s: string) => string) {
   if (!items.length) return ''
   const rc = layoutBox(items.map(i => i.ar), lays)
-  return `<div class="ibox" style="width:${BOX_W}px;height:${BOX_H}px">` + rc.map((q, i) => `<img src="${esc(items[i].src)}" style="left:${(q.x * BOX_W).toFixed(1)}px;top:${(q.y * BOX_W).toFixed(1)}px;width:${(q.w * BOX_W).toFixed(1)}px;height:${(q.w / items[i].ar * BOX_W).toFixed(1)}px${items[i].raw ? ';object-fit:contain' : ''}">`).join('') + '</div>'
+  const pc = (v: number) => (v * 100).toFixed(2) + '%'
+  return `<div class="iwrap"><div class="ibox">` + rc.map((q, i) => `<img src="${esc(items[i].src)}" style="left:${pc(q.x)};top:${pc(q.y / BOX_HR)};width:${pc(q.w)};height:${pc(q.w / items[i].ar / BOX_HR)}${items[i].raw ? ';object-fit:contain' : ''}">`).join('') + '</div></div>'
 }
