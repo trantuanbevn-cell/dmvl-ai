@@ -14,7 +14,10 @@ export function pair(vn: string | null | undefined, en: string | null | undefine
   const a = (vn ?? '').trim(), b = (en ?? '').trim()
   if (L === 'vn') return lines(a).map(t => ({ t, k: 'n' as const }))
   if (L === 'en') return lines(b || a).map(t => ({ t, k: 'n' as const }))
-  const out: Seg[] = lines(a).map(t => ({ t, k: 'vn' as const }))
+  // nhiều dòng mà VN và EN cùng số dòng → xếp xen kẽ từng ý: dòng VN rồi ngay dưới là dòng EN tương ứng (cùng nguyên tắc mọi ô)
+  const la = lines(a), lb = lines(b)
+  if (b && b !== a && la.length >= 2 && la.length === lb.length) return la.flatMap((t, i) => [{ t, k: 'vn' as const }, { t: lb[i], k: 'en' as const }])
+  const out: Seg[] = la.map(t => ({ t, k: 'vn' as const }))
   if (b && b !== a) out.push(...lines(b).map(t => ({ t, k: 'en' as const })))
   return out
 }
@@ -24,7 +27,9 @@ export const splitBoth = (s: string, both: boolean): Seg[] => (both ? s.split('\
 
 /** Mô tả: nếu thông số tiếng Việt là nhiều dòng “Tên: giá trị” mà bản EN lưu sẵn không cùng cấu trúc (vd EN do AI viết từ trước, VN lấy từ trang hãng) → dịch từng dòng VN sang EN để hai bên khớp nhau */
 function descPairs(e: Entry, L: Lang): Seg[] {
-  const vn = (e.desc_vn ?? '').split('\n').map(x => x.trim()).filter(Boolean), en = (e.desc_en ?? '').split('\n').map(x => x.trim()).filter(Boolean)
+  // Khi “Thông số” trống thì dùng ô “Vật liệu/màu” (cả VN lẫn EN) – vẫn phải xếp xen kẽ từng dòng VN rồi EN như mọi ô khác, không dồn cả khối VN rồi cả khối EN
+  const useMat = !(e.desc_vn ?? '').trim()
+  const vn = ((useMat ? e.material_vn : e.desc_vn) ?? '').split('\n').map(x => x.trim()).filter(Boolean), en = ((useMat ? (e.desc_en || e.material_en) : e.desc_en) ?? '').split('\n').map(x => x.trim()).filter(Boolean)
   if (L !== 'vn' && vn.length >= 2 && en.length !== vn.length) {
     const tr = vn.map(translateLine)
     if (L === 'en') return tr.map(t => ({ t: t.en, k: 'n' as const }))
