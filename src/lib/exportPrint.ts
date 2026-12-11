@@ -91,12 +91,12 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   let extra = ''
   const th2 = (t: string) => `<th>${t}</th>`
   if (o.roomSheet) {
-    const entryById = new Map(list.map(e => [e.id, e]))
+    const entryById = new Map(entriesInExport(list, o).map(e => [e.id, e]))
     const body = d.rooms.map(rm => `<tr><td>${esc(tx(rm.name_vn, rm.name_en, L).replace('\n', ' / '))}</td>${CATEGORIES.map(c => `<td>${esc([...new Set(d.occ.filter(x => x.room_id === rm.id && (x.category ?? entryById.get(x.entry_id)?.category) === c.key).map(x => { const e = entryById.get(x.entry_id); return e ? symbolOf(e, L, sym.legacy, sym.en) : '' }).filter(Boolean))].join(' · '))}</td>`).join('')}</tr>`).join('')
     extra += `<h2 class="brk">${esc(L === 'en' ? 'Room finish' : 'Theo phòng')}</h2><table><thead><tr>${th2(esc(h('Phòng', 'Room')))}${CATEGORIES.map(c => th2(esc(tx(c.vn, c.en, L).replace('\n', ' / ')))).join('')}</tr></thead><tbody>${body}</tbody></table>`
   }
   if (o.legend) {
-    const used = PREFIXES.filter(p => list.some(e => p.groups.includes(e.group_code)))
+    const used = PREFIXES.filter(p => entriesInExport(list, o).some(e => p.groups.includes(e.group_code)))
     extra += `<h2 class="brk">${esc(L === 'en' ? 'Legend' : 'Chú giải ký hiệu')}</h2><table><thead><tr>${th2(esc(h('KÍ HIỆU', 'CODE')))}${th2(esc(h('Tên tiếng Anh', 'English name')))}${th2(esc(h('Tên tiếng Việt', 'Vietnamese name')))}${th2(esc(h('Bao gồm', 'Includes')))}</tr></thead><tbody>${used.map(p => `<tr><td class="code">${esc(prefixLabel(p.prefix))}</td><td>${esc(p.en)}</td><td>${esc(p.vn)}</td><td>${esc(L === 'en' ? p.includes_en : L === 'vn' ? p.includes_vn : `${p.includes_vn}\n${p.includes_en}`)}</td></tr>`).join('')}</tbody></table><p class="sub"><i>${esc(h('Ghi chú: ký hiệu = viết tắt tiếng Anh của họ vật liệu; loại con (gỗ tự nhiên, gỗ công nghiệp…) ghi ở cột Hạng mục/Thông số.', 'Note: code = English abbreviation of the material family; sub-types (solid wood, engineered wood…) are described in the Item / Specification columns.'))}</i></p>`
   }
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(exportBaseName(d.project, o.fileTail || undefined))}</title><style>
