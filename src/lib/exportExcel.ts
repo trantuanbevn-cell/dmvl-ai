@@ -5,7 +5,7 @@ import { vlLines, prefixLabel, PREFIXES, groupBySection, sectionTitle, bandTitle
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas, swatchBase64, loadImage } from './crop'
-import { pickShots } from './pickShots'
+import { pickShots, packShots } from './pickShots'
 import { locationsOf, locationLines } from './locations'
 import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, hostOf, pair, type Seg, type EntryCells } from './biText'
@@ -135,25 +135,25 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
       if (l2w) ws.mergeCells(r, ci('loc'), r, ci('loc2'))
       const rc = ci('render'), sc = ci('sample')
       const shots = pickShots(occ, 3)
-      // nhiều ảnh: xếp chồng trong ô, thu nhỏ theo chiều cao dòng (dòng chữ dài thì ảnh to hơn); dòng quá thấp cho 2–3 ảnh thì nới chiều cao dòng
-      if (shots.length > 1) row.height = Math.max(row.height ?? 0, shots.length * 72 + 8)
-      const cellH = (row.height ?? 150) * 4 / 3 - 8, cellW = wOf('render') * 7 - 6
-      const each = Math.min(190, (cellH - 4 * (shots.length - 1)) / Math.max(1, shots.length))
-      let yOff = 0.04
+      // nhiều ảnh: tự bố cục theo tỷ lệ (ảnh nhỏ/đứng xếp cạnh nhau, ảnh dài xuống dưới) cho vừa kín ô; 1 ảnh giữ như cũ
+      if (shots.length > 1) row.height = Math.max(row.height ?? 0, 195)
+      const rowPx = (row.height ?? 150) * 4 / 3, cellH = rowPx - 8, cellW = wOf('render') * 7 - 6
+      const cvs: { c: HTMLCanvasElement; note: string | null }[] = []
       for (const best of shots) {
         const pg = best.page_id ? pageById.get(best.page_id) : undefined
         const u = pg ? urls[pg.image_path] : best.view?.img ? urls[best.view.img] : undefined
         if (!u) continue
-        try {
-          const c = await viewCanvas(u, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, shots.length > 1 ? 640 : 900, true)
-          const id = wb.addImage({ base64: c.toDataURL('image/jpeg', 0.93).split(',')[1], extension: 'jpeg' })
-          const scale = Math.min(Math.min(300, cellW) / c.width, each / c.height)
-          const w = c.width * scale, h = c.height * scale
-          ws.addImage(id, { tl: { col: rc - 1 + 0.05, row: r - 1 + yOff }, ext: { width: w, height: h } })
-          yOff += (h + 4) / ((row.height ?? 150) * 4 / 3)
-          if (best.note && shots.length === 1) { const nc = row.getCell(rc); nc.value = best.note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
-        } catch { /* bỏ qua ảnh lỗi */ }
-      }   // không có ảnh phối cảnh: để trống ô (chủ sản phẩm yêu cầu, không ghi chú gì)
+        try { cvs.push({ c: await viewCanvas(u, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, shots.length > 1 ? 640 : 900, true), note: best.note }) } catch { /* bỏ qua ảnh lỗi */ }
+      }
+      const colPx = wOf('render') * 7
+      const rects = cvs.length > 1
+        ? packShots(cvs.map(v => v.c.width / v.c.height), cellW, cellH)
+        : cvs.map(v => { const sc2 = Math.min(Math.min(300, cellW) / v.c.width, 190 / v.c.height); return { i: 0, x: 0, y: 0, w: v.c.width * sc2, h: v.c.height * sc2 } })
+      rects.forEach(q => {
+        const v = cvs[q.i], id = wb.addImage({ base64: v.c.toDataURL('image/jpeg', 0.93).split(',')[1], extension: 'jpeg' })
+        ws.addImage(id, { tl: { col: rc - 1 + (q.x + 3) / colPx, row: r - 1 + (q.y + 4) / rowPx }, ext: { width: q.w, height: q.h } })
+        if (v.note && cvs.length === 1) { const nc = row.getCell(rc); nc.value = v.note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
+      })   // không có ảnh phối cảnh: để trống ô (chủ sản phẩm yêu cầu, không ghi chú gì)
       let mapB64: string | null = null
       try { const mm = await matMontage(e, urls); if (mm) mapB64 = mm.split(',')[1] } catch { /* */ }
       const mvSrc = e.mat_view?.img ? urls[e.mat_view.img] : e.product_image_url

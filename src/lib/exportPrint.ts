@@ -3,7 +3,7 @@ import { vlLines, groupBySection, sectionTitle, bandTitle, exportSymbols, symbol
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas } from './crop'
-import { pickShots } from './pickShots'
+import { pickShots, packShots } from './pickShots'
 import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
@@ -41,11 +41,11 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   const prep = async (e: typeof list[number]) => {
       const occ = d.occ.filter(o => o.entry_id === e.id)
       const shots = pickShots(occ, 3)
-      const imgs: { src: string; note?: string | null }[] = []
+      const imgs: { src: string; note?: string | null; ar?: number }[] = []
       for (const best of shots) {
         const p = best.page_id ? pageById.get(best.page_id) : undefined
         if (!p && !best.view?.img) continue
-        try { imgs.push({ src: (await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, shots.length > 1 ? 640 : 900, true)).toDataURL('image/jpeg', 0.92), note: best.note }) } catch { /* */ }
+        try { const cv = await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, shots.length > 1 ? 640 : 900, true); imgs.push({ src: cv.toDataURL('image/jpeg', 0.92), note: best.note, ar: cv.width / cv.height }) } catch { /* */ }
       }
       let matUrl = ''
       try { matUrl = (await matMontage(e, urls)) ?? '' } catch { /* */ }
@@ -54,7 +54,7 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
       const map = matUrl ? `<img src="${matUrl}">` : e.product_image_url ? `<img src="${esc(e.product_image_url)}">` : ''
     return { occ, imgs, map }
   }
-  const pre = new Map<string, { occ: typeof d.occ; imgs: { src: string; note?: string | null }[]; map: string }>()
+  const pre = new Map<string, { occ: typeof d.occ; imgs: { src: string; note?: string | null; ar?: number }[]; map: string }>()
   { const q = [...entriesInExport(list, o)]; await Promise.all(Array.from({ length: 6 }, async () => { for (let e = q.shift(); e; e = q.shift()) { try { pre.set(e.id, await prep(e)) } catch { /* dòng lỗi ảnh vẫn xuất chữ */ } } })) }
   let rows = '', lastBand = ''
   const sheets = planSheets(groupBySection(list), o)
@@ -71,8 +71,14 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
       const cl = entryCells(e, L, [...new Set(occ.map(o => o.category ?? e.category).filter(Boolean) as string[])], locs, finishLines(e, d.entries, y => symbolOf(y, L, sym.legacy, sym.en)), allRoomsCount(locs, d.rooms))
       // 1 ảnh: như cũ; 2–3 ảnh: thu nhỏ để xếp chồng vừa chiều cao dòng (theo độ dài chữ của dòng vật liệu)
       const estH = Math.max(150, Math.ceil(cl.spec.reduce((n, sg) => n + Math.max(1, Math.ceil(sg.t.length / 48)), 0) * 14) + 16)
-      const imH = Math.max(64, Math.min(150, Math.floor((estH - 6 * (imgs.length - 1)) / Math.max(1, imgs.length))))
-      const img = imgs.map(x => `<img${imgs.length > 1 ? ` style="max-height:${imH}px;margin-bottom:6px"` : ''} src="${x.src}">` + (x.note ? `<small style="color:#c00;display:block">${esc(x.note)}</small>` : '')).join('')
+      let img: string
+      if (imgs.length > 1) {
+        // bố cục theo tỷ lệ ảnh: ảnh nhỏ/đứng xếp cạnh nhau, ảnh dài xuống dưới – gọn trong 1 khung
+        const BW = 270, BH = Math.min(260, Math.max(190, estH))
+        const rc2 = packShots(imgs.map(x => x.ar ?? 1.5), BW, BH)
+        img = `<div style="position:relative;width:${BW}px;height:${BH}px;margin:0 auto">` + rc2.map(q => `<img src="${imgs[q.i].src}" style="position:absolute;left:${q.x.toFixed(1)}px;top:${q.y.toFixed(1)}px;width:${q.w.toFixed(1)}px;height:${q.h.toFixed(1)}px;max-width:none;max-height:none;margin:0">`).join('') + '</div>'
+          + imgs.filter(x => x.note).map(x => `<small style="color:#c00;display:block">${esc(x.note)}</small>`).join('')
+      } else img = imgs.map(x => `<img src="${x.src}">` + (x.note ? `<small style="color:#c00;display:block">${esc(x.note)}</small>` : '')).join('')
       rows += `<tr class="${e.changed_at ? 'chg' : !print && e.source === 'inferred' && e.status !== 'approved' ? 'inf' : ''}"><td>${stt}</td><td class="code">${esc(symbolOf(e, L, sym.legacy, sym.en))}</td><td class="code">${esc(vlLines(e.product_code, symbolOf(e, L, sym.legacy, sym.en)).join('\n')).replace(/\n/g, '<br>')}</td><td>${html1(cl.cat)}</td><td>${cl.loc2.length ? `<div style="display:flex;gap:8px"><div style="flex:1">${html1(cl.loc)}</div><div style="flex:1">${html1(cl.loc2)}</div></div>` : html1(cl.loc)}</td><td class="im">${img}</td>
         <td>${html1(cl.spec)}</td>
         <td>${html1(cl.brand)}</td><td class="im">${map}${e.product_url ? e.product_url.split(/\s+/).filter(Boolean).map(u => `<div class="lk"><a href="${esc(u)}">🔗 ${esc(hostOf(u))}</a></div>`).join('') : ''}</td>
