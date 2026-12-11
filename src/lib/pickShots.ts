@@ -16,7 +16,7 @@ export function pickShots(occ: Occurrence[], max = 3): Occurrence[] {
 export type Rect = { i: number; x: number; y: number; w: number; h: number }
 /** Xếp n (≤3) ảnh theo tỷ lệ w/h vào khung W×H sao cho tổng diện tích ảnh lớn nhất:
  *  thử mọi thứ tự và mọi cách chia hàng (vd 2 ảnh đứng cạnh nhau ở trên + ảnh dài ở dưới); mỗi hàng cùng chiều cao, lấp kín bề ngang. */
-export function packShots(ars: number[], W: number, H: number, gap = 4): Rect[] {
+export function packShots(ars: number[], W: number, H: number, gap = 4, align: 'center' | 'top' = 'center'): Rect[] {
   const n = ars.length
   if (!n) return []
   const idx = ars.map((_, i) => i)
@@ -29,15 +29,15 @@ export function packShots(ars: number[], W: number, H: number, gap = 4): Rect[] 
     const tot = hs.reduce((s, h) => s + h, 0) + gap * (rows.length - 1)
     const sc = Math.min(1, H / tot)
     const rects: Rect[] = []
-    let y = (H - tot * sc) / 2
+    let y = align === 'top' ? 0 : (H - tot * sc) / 2
     rows.forEach((r, ri) => {
       const h = hs[ri] * sc, rw = r.reduce((s, i) => s + ars[i] * h, 0) + gap * (r.length - 1)
-      let x = (W - rw) / 2
+      let x = align === 'top' ? 0 : (W - rw) / 2
       for (const i of r) { rects.push({ i, x, y, w: ars[i] * h, h }); x += ars[i] * h + gap }
       y += h + gap * sc
     })
     const score = rects.reduce((s, q) => s + q.w * q.h, 0)
-    if (!best || score > best.score + 1) best = { score, rects }
+    if (!best || score > best.score * 1.002) best = { score, rects }
   }
   return best!.rects
 }

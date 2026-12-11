@@ -1,9 +1,8 @@
 import { CATEGORIES } from './codes'
 import { vlLines, groupBySection, sectionTitle, bandTitle, exportSymbols, symbolOf, tx, planSheets, entriesInExport, PREFIXES, prefixLabel, type ExportOpts } from './sections'
 import { signedUrls } from './supabase'
-import { matMontage, extraPaths } from './matImages'
-import { viewCanvas, regionCanvas } from './crop'
-import { pickShots, packShots } from './pickShots'
+import { extraPaths } from './matImages'
+import { shotItems, matItems, matLays, boxHtml, BOX_W, type BoxItem } from './imgLayout'
 import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
@@ -39,22 +38,12 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   const catL = (k: string) => { const c = CATEGORIES.find(x => x.key === k); return c ? tx(c.vn, c.en, L) : k }
   // ảnh từng dòng dựng SONG SONG (6 luồng) trước khi ghép bảng – trước đây dựng tuần tự nên 100 mã chạy rất lâu
   const prep = async (e: typeof list[number]) => {
-      const occ = d.occ.filter(o => o.entry_id === e.id)
-      const shots = pickShots(occ, 3)
-      const imgs: { src: string; note?: string | null; ar?: number }[] = []
-      for (const best of shots) {
-        const p = best.page_id ? pageById.get(best.page_id) : undefined
-        if (!p && !best.view?.img) continue
-        try { const cv = await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, shots.length > 1 ? 640 : 900, true); imgs.push({ src: cv.toDataURL('image/jpeg', 0.92), note: best.note, ar: cv.width / cv.height }) } catch { /* */ }
-      }
-      let matUrl = ''
-      try { matUrl = (await matMontage(e, urls)) ?? '' } catch { /* */ }
-      const mvSrc = e.mat_view?.img ? urls[e.mat_view.img] : e.product_image_url
-      if (!matUrl && mvSrc && (e.mat_view?.img || e.mat_view?.region)) { try { matUrl = (await regionCanvas(mvSrc, e.mat_view?.region, 300)).toDataURL('image/png') } catch { /* */ } }
-      const map = matUrl ? `<img src="${matUrl}">` : e.product_image_url ? `<img src="${esc(e.product_image_url)}">` : ''
-    return { occ, imgs, map }
+    const occ = d.occ.filter(o => o.entry_id === e.id)
+    const shots = await shotItems(occ, pageById, urls)
+    const mats = await matItems(e, urls)
+    return { occ, imgs: shots, mats }
   }
-  const pre = new Map<string, { occ: typeof d.occ; imgs: { src: string; note?: string | null; ar?: number }[]; map: string }>()
+  const pre = new Map<string, { occ: typeof d.occ; imgs: Awaited<ReturnType<typeof shotItems>>; mats: BoxItem[] }>()
   { const q = [...entriesInExport(list, o)]; await Promise.all(Array.from({ length: 6 }, async () => { for (let e = q.shift(); e; e = q.shift()) { try { pre.set(e.id, await prep(e)) } catch { /* dòng lỗi ảnh vẫn xuất chữ */ } } })) }
   let rows = '', lastBand = ''
   const sheets = planSheets(groupBySection(list), o)
@@ -66,19 +55,12 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
     let stt = 0
     for (const e of items) {
       stt++
-      const { occ, imgs, map } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), imgs: [], map: '' }
+      const { occ, imgs, mats } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), imgs: [], mats: [] }
       const locs = locationsOf(e.id, d.occ, d.rooms, d.pages)
       const cl = entryCells(e, L, [...new Set(occ.map(o => o.category ?? e.category).filter(Boolean) as string[])], locs, finishLines(e, d.entries, y => symbolOf(y, L, sym.legacy, sym.en)), allRoomsCount(locs, d.rooms))
-      // 1 ảnh: như cũ; 2–3 ảnh: thu nhỏ để xếp chồng vừa chiều cao dòng (theo độ dài chữ của dòng vật liệu)
-      const estH = Math.max(150, Math.ceil(cl.spec.reduce((n, sg) => n + Math.max(1, Math.ceil(sg.t.length / 48)), 0) * 14) + 16)
-      let img: string
-      if (imgs.length > 1) {
-        // bố cục theo tỷ lệ ảnh: ảnh nhỏ/đứng xếp cạnh nhau, ảnh dài xuống dưới – gọn trong 1 khung
-        const BW = 270, BH = Math.min(260, Math.max(190, estH))
-        const rc2 = packShots(imgs.map(x => x.ar ?? 1.5), BW, BH)
-        img = `<div style="position:relative;width:${BW}px;height:${BH}px;margin:0 auto">` + rc2.map(q => `<img src="${imgs[q.i].src}" style="position:absolute;left:${q.x.toFixed(1)}px;top:${q.y.toFixed(1)}px;width:${q.w.toFixed(1)}px;height:${q.h.toFixed(1)}px;max-width:none;max-height:none;margin:0">`).join('') + '</div>'
-          + imgs.filter(x => x.note).map(x => `<small style="color:#c00;display:block">${esc(x.note)}</small>`).join('')
-      } else img = imgs.map(x => `<img src="${x.src}">` + (x.note ? `<small style="color:#c00;display:block">${esc(x.note)}</small>` : '')).join('')
+      // cả hai cột ảnh dùng CHUNG một khung chuẩn (cùng cỡ, bám trên-trái); bố cục chỉnh tay trong phần mềm được giữ nguyên
+      const img = boxHtml(imgs, imgs.map(x => x.occ.view?.lay), esc) + imgs.filter(x => x.note).map(x => `<small style="color:#c00;display:block">${esc(x.note!)}</small>`).join('')
+      const map = boxHtml(mats, matLays(e), esc) || (e.product_image_url ? `<img src="${esc(e.product_image_url)}" style="max-width:${BOX_W}px">` : '')
       rows += `<tr class="${e.changed_at ? 'chg' : !print && e.source === 'inferred' && e.status !== 'approved' ? 'inf' : ''}"><td>${stt}</td><td class="code">${esc(symbolOf(e, L, sym.legacy, sym.en))}</td><td class="code">${esc(vlLines(e.product_code, symbolOf(e, L, sym.legacy, sym.en)).join('\n')).replace(/\n/g, '<br>')}</td><td>${html1(cl.cat)}</td><td>${cl.loc2.length ? `<div style="display:flex;gap:8px"><div style="flex:1">${html1(cl.loc)}</div><div style="flex:1">${html1(cl.loc2)}</div></div>` : html1(cl.loc)}</td><td class="im">${img}</td>
         <td>${html1(cl.spec)}</td>
         <td>${html1(cl.brand)}</td><td class="im">${map}${e.product_url ? e.product_url.split(/\s+/).filter(Boolean).map(u => `<div class="lk"><a href="${esc(u)}">🔗 ${esc(hostOf(u))}</a></div>`).join('') : ''}</td>
@@ -107,7 +89,7 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   td { border:1px solid #c9b9a8; padding:3px; vertical-align:top; word-wrap:break-word } thead { display:table-header-group }
   tr { page-break-inside:avoid } tr.sh td { background:#222; color:#fff; font-size:12px; font-weight:bold } tr.brk { page-break-before: always } h2.brk { page-break-before: always; font-size:13px; color:#6B3A1F }
   tr.b td { background:#6B3A1F; color:#fff; font-weight:bold; font-size:11px } tr.g td { background:#d9d9d9; font-weight:bold; font-size:10px }
-  tr.inf td { background:#FFF9E5 } tr.chg td { background:#FFE8B0 } td.code { font-weight:bold; color:#6B3A1F; text-align:left } td.im img { max-width:100%; max-height:150px; display:block; margin-bottom:3px }
+  tr.inf td { background:#FFF9E5 } tr.chg td { background:#FFE8B0 } td.code { font-weight:bold; color:#6B3A1F; text-align:left } td.im { vertical-align:top; text-align:left } td.im img { max-width:100%; max-height:150px; display:block; margin-bottom:3px } .ibox { position:relative; margin:0 } td.im .ibox img { position:absolute; max-width:none; max-height:none; margin:0 }
   .vn { font-weight:bold } .en { font-style:italic; margin-bottom:2px } .vn + .vn, .n + .n { margin-top:1px } td div { line-height:1.3 } th .vn, th .en { font-weight:bold } .lk { margin-top:3px; word-break:break-all } .sw { width:60px; height:44px; border:1px solid #aaa } small { color:#666 } .w { color:#c00 } a { color:#1F4E9A; font-size:8px }
   </style></head><body><h1>${hd('BẢNG DANH MỤC VẬT LIỆU HOÀN THIỆN', 'FINISHES & FF&E MATERIAL SCHEDULE')}</h1>
   <div class="sub"><b>${both ? `${esc('DỰ ÁN: ' + d.project.name)}<br><i>${esc('PROJECT: ' + d.project.name)}</i>` : esc((L === 'en' ? 'PROJECT: ' : 'DỰ ÁN: ') + d.project.name)}</b><br>${both ? `${esc('ĐỊA ĐIỂM: ' + (d.project.location ?? ''))}<br><i>${esc('LOCATION: ' + (d.project.location ?? ''))}</i>` : esc((L === 'en' ? 'LOCATION: ' : 'ĐỊA ĐIỂM: ') + (d.project.location ?? ''))}</div>
