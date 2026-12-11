@@ -85,9 +85,11 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
     extra += `<h2 class="brk">${esc(L === 'en' ? 'Legend' : 'Chú giải ký hiệu')}</h2><table><thead><tr>${th2(esc(h('KÍ HIỆU', 'CODE')))}${th2(esc(h('Tên tiếng Anh', 'English name')))}${th2(esc(h('Tên tiếng Việt', 'Vietnamese name')))}${th2(esc(h('Bao gồm', 'Includes')))}</tr></thead><tbody>${used.map(p => `<tr><td class="code">${esc(prefixLabel(p.prefix))}</td><td>${esc(p.en)}</td><td>${esc(p.vn)}</td><td>${esc(L === 'en' ? p.includes_en : L === 'vn' ? p.includes_vn : `${p.includes_vn}\n${p.includes_en}`)}</td></tr>`).join('')}</tbody></table><p class="sub"><i>${esc(h('Ghi chú: ký hiệu = viết tắt tiếng Anh của họ vật liệu; loại con (gỗ tự nhiên, gỗ công nghiệp…) ghi ở cột Hạng mục/Thông số.', 'Note: code = English abbreviation of the material family; sub-types (solid wood, engineered wood…) are described in the Item / Specification columns.'))}</i></p>`
   }
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(exportBaseName(d.project, o.fileTail || undefined))}</title><style>
-  @page { size: A3 landscape; margin: 10mm }
-  body { font-family: Arial, sans-serif; font-size: 9px; color:#222 }
-  h1 { font-size: 16px; color:#6B3A1F; margin:0 } h1 .en { font-size: 13px } .sub { color:#555; margin:2px 0 8px }
+  @page { size: A3 landscape; margin: 0 }
+  /* lề tự vẽ: để lề @page = 0 thì trình duyệt không in dòng ngày giờ / tên file ở đầu trang */
+  html, body, table, tr, td, th, div { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important }
+  body { font-family: Arial, sans-serif; font-size: 9px; color:#222; margin: 0; padding: 8mm 10mm }
+  h1 { font-size: 16px; color:#6B3A1F; margin:0 } h1 .en { font-size: 13px } .sub { color:#222; margin:2px 0 8px; font-size:10px }
   table { width:100%; border-collapse:collapse; table-layout:fixed } th { background:#6B3A1F; color:#fff; padding:4px; font-size:9px }
   td { border:1px solid #c9b9a8; padding:3px; vertical-align:top; word-wrap:break-word } thead { display:table-header-group }
   tr { page-break-inside:avoid } tr.sh td { background:#222; color:#fff; font-size:12px; font-weight:bold } tr.brk { page-break-before: always } h2.brk { page-break-before: always; font-size:13px; color:#6B3A1F }
