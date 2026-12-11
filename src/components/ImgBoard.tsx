@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import type { ProjectData } from '../lib/useProject'
 import type { Entry, Occurrence } from '../lib/types'
 import { pickShots } from '../lib/pickShots'
-import { shotItems, matItems, matLays, layoutBox, isManual, BOX_HR, type BoxItem, type Lay, type URect } from '../lib/imgLayout'
+import { shotItems, matItems, matLays, layoutBox, isManual, BOX_W, BOX_HR, type BoxItem, type Lay, type URect } from '../lib/imgLayout'
 
 // hàng đợi 3 luồng: dựng ảnh khung cho hàng chục dòng cùng lúc không làm đơ trang
 let active = 0; const waiting: (() => void)[] = []
@@ -58,8 +58,8 @@ export function ImgBoard({ items, lays, canEdit, onSave }: { items: BoxItem[]; l
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up)
   }
   return (
-    <div className="ibd-wrap" onClick={ev => ev.stopPropagation()}>
-      <div className="ibd" ref={ref} onPointerDown={() => setSel(null)}>
+    <div className="ibd-wrap" style={{ maxWidth: BOX_W }} onClick={ev => ev.stopPropagation()}>
+      <div className="ibd" style={{ aspectRatio: `1 / ${BOX_HR}` }} ref={ref} onPointerDown={() => setSel(null)}>
         {items.map((it, i) => { const q = rects[i]; return q && (
           <div key={i} className={'ibd-it' + (canEdit ? ' ed' : '') + (sel === i ? ' sel' : '')} style={{ left: `${q.x * 100}%`, top: `${q.y / BOX_HR * 100}%`, width: `${q.w * 100}%`, height: `${q.h / BOX_HR * 100}%` }} onPointerDown={begin(i, 'move')}>
             <img src={it.src} draggable={false} alt="" style={{ objectFit: it.raw ? 'contain' : 'fill' }} />

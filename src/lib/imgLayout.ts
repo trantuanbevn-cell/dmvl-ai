@@ -2,14 +2,47 @@
 // phần mềm, Excel và PDF/Xem trước → hai cột luôn cùng cỡ, ảnh bám mép trên-trái, 2–3 ảnh tự xếp theo tỷ lệ.
 // Toạ độ chuẩn hoá: chiều rộng khung = 1, chiều cao khung = BOX_HR.
 import type { Entry, Occurrence, Page } from './types'
-import { packShots, pickShots } from './pickShots'
+import { pickShots } from './pickShots'
 import { viewCanvas, regionCanvas } from './crop'
 import { extrasOf } from './matImages'
 
-export const BOX_W = 230                    // px khi xuất
-export const BOX_HR = 0.85                  // cao/rộng
+// Khổ ảnh thống nhất: MỌI vật liệu (1 hay 3 ảnh) đều dùng chung một khung cỡ vừa phải,
+// nên khối ảnh các dòng nhìn đều nhau, không chỗ quá to chỗ quá nhỏ.
+export const BOX_W = 190                    // px khi xuất
+export const BOX_HR = 0.78                  // cao/rộng
 export const BOX_H = Math.round(BOX_W * BOX_HR)
-export const COL_CHARS = 34                 // bề rộng cột Excel của cả hai cột ảnh
+export const COL_CHARS = 29                 // bề rộng cột Excel của cả hai cột ảnh
+const GAP = 0.025                           // khe giữa các ảnh (theo bề rộng khung)
+
+/** Xếp hàng cho 1–3 ảnh: ưu tiên NẰM NGANG (cạnh nhau) để khối ảnh không bị dài;
+ *  chỉ xếp chồng khi các ảnh đều là ảnh ngang (dẹt), vì cạnh nhau sẽ quá bé. */
+function rowsFor(ars: number[]): number[][] {
+  const n = ars.length, wide = (a: number) => a >= 1.8, tall = (a: number) => a <= 0.85
+  if (n <= 1) return [[0]]
+  if (n === 2) return ars.every(wide) ? [[0], [1]] : [[0, 1]]
+  if (ars.every(wide)) return [[0], [1], [2]]
+  if (ars.every(tall)) return [[0, 1, 2]]
+  const w = ars.indexOf(Math.max(...ars))          // ảnh ngang nhất xuống hàng dưới, 2 ảnh kia lên trên
+  return [ars.map((_, i) => i).filter(i => i !== w), [w]]
+}
+/** Bố cục tự động trong khung 1 × BOX_HR: mỗi hàng lấp kín bề ngang, bám mép trên-trái,
+ *  thu nhỏ đều nếu quá cao (không phóng to quá cỡ thật của hàng). */
+function autoBox(ars: number[]): URect[] {
+  if (!ars.length) return []
+  const rows = rowsFor(ars)
+  const hs = rows.map(r => (1 - GAP * (r.length - 1)) / r.reduce((s, i) => s + ars[i], 0))
+  const tot = hs.reduce((s, h) => s + h, 0) + GAP * (rows.length - 1)
+  const sc = Math.min(1, (BOX_HR - GAP * (rows.length - 1)) / Math.max(0.0001, tot - GAP * (rows.length - 1)))
+  const out: URect[] = []
+  let y = 0
+  rows.forEach((r, ri) => {
+    const h = hs[ri] * sc
+    let x = 0
+    for (const i of r) { const w = ars[i] * h; out[i] = { x, y, w, h }; x += w + GAP }
+    y += h + GAP
+  })
+  return out
+}
 export type Lay = { x: number; y: number; w: number }
 export type URect = { x: number; y: number; w: number; h: number }
 export type BoxItem = { src: string; ar: number; raw?: boolean; note?: string | null }
@@ -19,10 +52,10 @@ const okLay = (l: Lay | null | undefined): l is Lay => !!l && typeof l.w === 'nu
 /** Có bố cục chỉnh tay đủ cho mọi ảnh → dùng; không thì tự xếp (bám trên cùng, trái sang phải) */
 export function layoutBox(ars: number[], lays: (Lay | null | undefined)[]): URect[] {
   if (ars.length && lays.length === ars.length && lays.every(okLay)) return ars.map((ar, i) => ({ x: lays[i]!.x, y: lays[i]!.y, w: lays[i]!.w, h: lays[i]!.w / ar }))
-  const out: URect[] = []
-  for (const q of packShots(ars, 1, BOX_HR, 0.02, 'top')) out[q.i] = { x: q.x, y: q.y, w: q.w, h: q.h }
-  return out
+  return autoBox(ars)
 }
+/** Chiều cao thực sự dùng (theo đơn vị bề rộng khung) – cắt khoảng trống thừa bên dưới khi xuất */
+export const usedH = (rc: URect[]) => rc.length ? Math.min(BOX_HR, Math.max(...rc.map(q => q.y + q.h))) : 0
 export const isManual = (n: number, lays: (Lay | null | undefined)[]) => n > 0 && lays.length === n && lays.every(okLay)
 
 /** Ảnh phối cảnh đã chọn (≤3) → canvas → dữ liệu ảnh + tỷ lệ; `lays` lấy từ view.lay của từng lần xuất hiện */
@@ -57,6 +90,6 @@ export const matLays = (e: Entry): (Lay | null)[] => ((e.mat_view as any)?.lay ?
 export function boxHtml(items: BoxItem[], lays: (Lay | null | undefined)[], esc: (s: string) => string) {
   if (!items.length) return ''
   const rc = layoutBox(items.map(i => i.ar), lays)
-  const pc = (v: number) => (v * 100).toFixed(2) + '%'
-  return `<div class="iwrap"><div class="ibox">` + rc.map((q, i) => `<img src="${esc(items[i].src)}" style="left:${pc(q.x)};top:${pc(q.y / BOX_HR)};width:${pc(q.w)};height:${pc(q.w / items[i].ar / BOX_HR)}${items[i].raw ? ';object-fit:contain' : ''}">`).join('') + '</div></div>'
+  const uh = usedH(rc), pc = (v: number) => (v * 100).toFixed(2) + '%'
+  return `<div class="iwrap"><div class="ibox" style="padding-bottom:${pc(uh)}">` + rc.map((q, i) => `<img src="${esc(items[i].src)}" style="left:${pc(q.x)};top:${pc(q.y / uh)};width:${pc(q.w)};height:${pc(q.h / uh)}${items[i].raw ? ';object-fit:contain' : ''}">`).join('') + '</div></div>'
 }

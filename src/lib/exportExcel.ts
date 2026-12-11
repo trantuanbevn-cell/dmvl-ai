@@ -5,7 +5,7 @@ import { vlLines, prefixLabel, PREFIXES, groupBySection, sectionTitle, bandTitle
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas, swatchBase64, loadImage } from './crop'
-import { shotItems, matItems, matLays, layoutBox, BOX_W, BOX_HR, COL_CHARS, type BoxItem, type Lay } from './imgLayout'
+import { shotItems, matItems, matLays, layoutBox, usedH, BOX_W, COL_CHARS, type BoxItem, type Lay } from './imgLayout'
 import { locationsOf, locationLines } from './locations'
 import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, hostOf, pair, type Seg, type EntryCells } from './biText'
@@ -131,27 +131,30 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
       if (e.product_url) { const us = e.product_url.split(/\s+/).filter(Boolean), lc = row.getCell(ci('sample')); lc.value = { text: '🔗 ' + hostOf(us[0]) + (us.length > 1 ? ` (+${us.length - 1} link)` : ''), hyperlink: us[0] }; if (us.length > 1) lc.note = us.join('\n'); lc.font = { name: 'Arial', size: 8, color: { argb: 'FF1F4E9A' }, underline: true }; lc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: false, shrinkToFit: true } }  // link sản phẩm nằm ngay dưới hình vật liệu
       const wOf = (k: string) => cols[ci(k) - 1].w
       const l2w = !cl.loc2.length
-      row.height = Math.max(150, wrapCount(cl.loc, l2w ? wOf('loc') * 2 : wOf('loc')) * 12.5 + 8, wrapCount(cl.loc2, wOf('loc')) * 12.5 + 8, ...(['cat', 'spec', 'brand', 'note'] as const).map(k => wrapCount(cl[k], wOf(k)) * 12.5 + 8))
+      row.height = Math.max(48, wrapCount(cl.loc, l2w ? wOf('loc') * 2 : wOf('loc')) * 12.5 + 8, wrapCount(cl.loc2, wOf('loc')) * 12.5 + 8, ...(['cat', 'spec', 'brand', 'note'] as const).map(k => wrapCount(cl[k], wOf(k)) * 12.5 + 8))
       if (l2w) ws.mergeCells(r, ci('loc'), r, ci('loc2'))
       const rc = ci('render'), sc = ci('sample')
-      // HAI CỘT ẢNH dùng chung một khung chuẩn (cùng cỡ, bám mép trên-trái, 2–3 ảnh tự xếp theo tỷ lệ / theo bố cục chỉnh tay trong phần mềm)
+      // HAI CỘT ẢNH dùng chung một khung chuẩn cỡ vừa (ảnh mọi dòng đều nhau), bám mép trên-trái
       const colPx = COL_CHARS * 7 + 5, boxPx = Math.min(BOX_W, colPx - 12)
-      row.height = Math.max(row.height ?? 0, Math.ceil((boxPx * BOX_HR + 10) * 0.75))
-      const rowPx = (row.height ?? 150) * 4 / 3
-      const place = (items: BoxItem[], lays: (Lay | null | undefined)[], colIdx: number) => {
-        const ok = items.filter(it => !it.raw), rc2 = layoutBox(ok.map(it => it.ar), ok.length === items.length ? lays : [])
-        ok.forEach((it, i) => {
-          const q = rc2[i], id = wb.addImage({ base64: it.src.split(',')[1], extension: it.src.startsWith('data:image/png') ? 'png' : 'jpeg' })
-          ws.addImage(id, { tl: { col: colIdx - 1 + (q.x * boxPx + 6) / colPx, row: r - 1 + (q.y * boxPx + 4) / rowPx }, ext: { width: q.w * boxPx, height: q.w / it.ar * boxPx } })
-        })
-      }
       const shotIt = await shotItems(occ, pageById, urls)
-      place(shotIt, shotIt.map(x => x.occ.view?.lay), rc)
-      if (shotIt.length === 1 && shotIt[0].note) { const nc = row.getCell(rc); nc.value = shotIt[0].note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
       let mats: BoxItem[] = []
       try { mats = await matItems(e, urls) } catch { /* */ }
       if (!mats.some(it => !it.raw) && e.product_image_url) { const pb = await productImage(e.product_image_url); if (pb) mats = [{ src: 'data:image/png;base64,' + pb, ar: 1 }] }
-      place(mats, matLays(e), sc)
+      const matOk = mats.filter(it => !it.raw)
+      const lay1 = layoutBox(shotIt.map(i => i.ar), shotIt.map(x => x.occ.view?.lay))
+      const lay2 = layoutBox(matOk.map(i => i.ar), matOk.length === mats.length ? matLays(e) : [])
+      row.height = Math.max(row.height ?? 0, Math.ceil((Math.max(usedH(lay1), usedH(lay2)) * boxPx + 10) * 0.75))
+      const rowPx = (row.height ?? 48) * 4 / 3
+      const place = (items: BoxItem[], rects: ReturnType<typeof layoutBox>, colIdx: number) => {
+        items.forEach((it, i) => {
+          const q = rects[i]; if (!q) return
+          const id = wb.addImage({ base64: it.src.split(',')[1], extension: it.src.startsWith('data:image/png') ? 'png' : 'jpeg' })
+          ws.addImage(id, { tl: { col: colIdx - 1 + (q.x * boxPx + 6) / colPx, row: r - 1 + (q.y * boxPx + 4) / rowPx }, ext: { width: q.w * boxPx, height: q.h * boxPx } })
+        })
+      }
+      place(shotIt, lay1, rc)
+      if (shotIt.length === 1 && shotIt[0].note) { const nc = row.getCell(rc); nc.value = shotIt[0].note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
+      place(matOk, lay2, sc)
       r++
     }
   }
