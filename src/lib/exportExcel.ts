@@ -5,6 +5,7 @@ import { vlLines, prefixLabel, PREFIXES, groupBySection, sectionTitle, bandTitle
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas, swatchBase64, loadImage } from './crop'
+import { pickShots } from './pickShots'
 import { locationsOf, locationLines } from './locations'
 import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, hostOf, pair, type Seg, type EntryCells } from './biText'
@@ -132,20 +133,26 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
       const l2w = !cl.loc2.length
       row.height = Math.max(150, wrapCount(cl.loc, l2w ? wOf('loc') * 2 : wOf('loc')) * 12.5 + 8, wrapCount(cl.loc2, wOf('loc')) * 12.5 + 8, ...(['cat', 'spec', 'brand', 'note'] as const).map(k => wrapCount(cl[k], wOf(k)) * 12.5 + 8))
       if (l2w) ws.mergeCells(r, ci('loc'), r, ci('loc2'))
-      const best = occ.filter(o2 => o2.bbox && (o2.page_id || o2.view?.img)).sort((a2, b2) => (b2.note ? 1 : 0) - (a2.note ? 1 : 0) || (b2.confidence ?? 0) - (a2.confidence ?? 0))[0]
       const rc = ci('render'), sc = ci('sample')
-      if (best) {
+      const shots = pickShots(occ, 3)
+      // nhiều ảnh: xếp chồng trong ô, thu nhỏ theo chiều cao dòng (dòng chữ dài thì ảnh to hơn); dòng quá thấp cho 2–3 ảnh thì nới chiều cao dòng
+      if (shots.length > 1) row.height = Math.max(row.height ?? 0, shots.length * 72 + 8)
+      const cellH = (row.height ?? 150) * 4 / 3 - 8, cellW = wOf('render') * 7 - 6
+      const each = Math.min(190, (cellH - 4 * (shots.length - 1)) / Math.max(1, shots.length))
+      let yOff = 0.04
+      for (const best of shots) {
         const pg = best.page_id ? pageById.get(best.page_id) : undefined
         const u = pg ? urls[pg.image_path] : best.view?.img ? urls[best.view.img] : undefined
-        if (u) {
-          try {
-            const c = await viewCanvas(u, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, 900, true)
-            const id = wb.addImage({ base64: c.toDataURL('image/jpeg', 0.93).split(',')[1], extension: 'jpeg' })
-            const scale = Math.min(300 / c.width, 190 / c.height)
-            ws.addImage(id, { tl: { col: rc - 1 + 0.05, row: r - 1 + 0.05 }, ext: { width: c.width * scale, height: c.height * scale } })
-            if (best.note) { const nc = row.getCell(rc); nc.value = best.note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
-          } catch { /* bỏ qua ảnh lỗi */ }
-        }
+        if (!u) continue
+        try {
+          const c = await viewCanvas(u, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, shots.length > 1 ? 640 : 900, true)
+          const id = wb.addImage({ base64: c.toDataURL('image/jpeg', 0.93).split(',')[1], extension: 'jpeg' })
+          const scale = Math.min(Math.min(300, cellW) / c.width, each / c.height)
+          const w = c.width * scale, h = c.height * scale
+          ws.addImage(id, { tl: { col: rc - 1 + 0.05, row: r - 1 + yOff }, ext: { width: w, height: h } })
+          yOff += (h + 4) / ((row.height ?? 150) * 4 / 3)
+          if (best.note && shots.length === 1) { const nc = row.getCell(rc); nc.value = best.note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
+        } catch { /* bỏ qua ảnh lỗi */ }
       }   // không có ảnh phối cảnh: để trống ô (chủ sản phẩm yêu cầu, không ghi chú gì)
       let mapB64: string | null = null
       try { const mm = await matMontage(e, urls); if (mm) mapB64 = mm.split(',')[1] } catch { /* */ }

@@ -3,6 +3,7 @@ import { vlLines, groupBySection, sectionTitle, bandTitle, exportSymbols, symbol
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas } from './crop'
+import { pickShots } from './pickShots'
 import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
@@ -39,17 +40,21 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   // ảnh từng dòng dựng SONG SONG (6 luồng) trước khi ghép bảng – trước đây dựng tuần tự nên 100 mã chạy rất lâu
   const prep = async (e: typeof list[number]) => {
       const occ = d.occ.filter(o => o.entry_id === e.id)
-      const best = occ.filter(o => o.bbox && (o.page_id || o.view?.img)).sort((a, b) => (b.note ? 1 : 0) - (a.note ? 1 : 0) || (b.confidence ?? 0) - (a.confidence ?? 0))[0]
-      let img = ''
-      if (best) { const p = best.page_id ? pageById.get(best.page_id) : undefined; if (p || best.view?.img) { try { img = `<img src="${(await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, 900, true)).toDataURL('image/jpeg', 0.92)}">` + (best.note ? `<small style="color:#c00;display:block">${esc(best.note)}</small>` : '') } catch { /* */ } } }
+      const shots = pickShots(occ, 3)
+      const imgs: { src: string; note?: string | null }[] = []
+      for (const best of shots) {
+        const p = best.page_id ? pageById.get(best.page_id) : undefined
+        if (!p && !best.view?.img) continue
+        try { imgs.push({ src: (await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, shots.length > 1 ? 640 : 900, true)).toDataURL('image/jpeg', 0.92), note: best.note }) } catch { /* */ }
+      }
       let matUrl = ''
       try { matUrl = (await matMontage(e, urls)) ?? '' } catch { /* */ }
       const mvSrc = e.mat_view?.img ? urls[e.mat_view.img] : e.product_image_url
       if (!matUrl && mvSrc && (e.mat_view?.img || e.mat_view?.region)) { try { matUrl = (await regionCanvas(mvSrc, e.mat_view?.region, 300)).toDataURL('image/png') } catch { /* */ } }
       const map = matUrl ? `<img src="${matUrl}">` : e.product_image_url ? `<img src="${esc(e.product_image_url)}">` : ''
-    return { occ, img, map }
+    return { occ, imgs, map }
   }
-  const pre = new Map<string, { occ: typeof d.occ; img: string; map: string }>()
+  const pre = new Map<string, { occ: typeof d.occ; imgs: { src: string; note?: string | null }[]; map: string }>()
   { const q = [...entriesInExport(list, o)]; await Promise.all(Array.from({ length: 6 }, async () => { for (let e = q.shift(); e; e = q.shift()) { try { pre.set(e.id, await prep(e)) } catch { /* dòng lỗi ảnh vẫn xuất chữ */ } } })) }
   let rows = '', lastBand = ''
   const sheets = planSheets(groupBySection(list), o)
@@ -61,9 +66,13 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
     let stt = 0
     for (const e of items) {
       stt++
-      const { occ, img, map } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), img: '', map: '' }
+      const { occ, imgs, map } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), imgs: [], map: '' }
       const locs = locationsOf(e.id, d.occ, d.rooms, d.pages)
       const cl = entryCells(e, L, [...new Set(occ.map(o => o.category ?? e.category).filter(Boolean) as string[])], locs, finishLines(e, d.entries, y => symbolOf(y, L, sym.legacy, sym.en)), allRoomsCount(locs, d.rooms))
+      // 1 ảnh: như cũ; 2–3 ảnh: thu nhỏ để xếp chồng vừa chiều cao dòng (theo độ dài chữ của dòng vật liệu)
+      const estH = Math.max(150, Math.ceil(cl.spec.reduce((n, sg) => n + Math.max(1, Math.ceil(sg.t.length / 48)), 0) * 14) + 16)
+      const imH = Math.max(64, Math.min(150, Math.floor((estH - 6 * (imgs.length - 1)) / Math.max(1, imgs.length))))
+      const img = imgs.map(x => `<img${imgs.length > 1 ? ` style="max-height:${imH}px;margin-bottom:6px"` : ''} src="${x.src}">` + (x.note ? `<small style="color:#c00;display:block">${esc(x.note)}</small>` : '')).join('')
       rows += `<tr class="${e.changed_at ? 'chg' : !print && e.source === 'inferred' && e.status !== 'approved' ? 'inf' : ''}"><td>${stt}</td><td class="code">${esc(symbolOf(e, L, sym.legacy, sym.en))}</td><td class="code">${esc(vlLines(e.product_code, symbolOf(e, L, sym.legacy, sym.en)).join('\n')).replace(/\n/g, '<br>')}</td><td>${html1(cl.cat)}</td><td>${cl.loc2.length ? `<div style="display:flex;gap:8px"><div style="flex:1">${html1(cl.loc)}</div><div style="flex:1">${html1(cl.loc2)}</div></div>` : html1(cl.loc)}</td><td class="im">${img}</td>
         <td>${html1(cl.spec)}</td>
         <td>${html1(cl.brand)}</td><td class="im">${map}${e.product_url ? e.product_url.split(/\s+/).filter(Boolean).map(u => `<div class="lk"><a href="${esc(u)}">🔗 ${esc(hostOf(u))}</a></div>`).join('') : ''}</td>
