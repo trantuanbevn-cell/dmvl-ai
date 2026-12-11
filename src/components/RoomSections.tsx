@@ -1,3 +1,4 @@
+import { pickShots } from '../lib/pickShots'
 import { bulletOf } from '../lib/spell'
 import { useErrHl, HlBackdrop } from './ErrHighlight'
 import { syncCellNow } from '../lib/translateEn'
@@ -436,7 +437,7 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
                 // Bảng ngoài chỉ để 3 ảnh đại diện (ảnh có ghi chú → độ tin cậy cao trước); đủ ảnh xem ở khung chi tiết khi bấm vào dòng
                 const pickedShots = withImg.filter(o => o.view?.pick)
                 const expanded = allShots.has(e.id)
-                const shown = expanded ? [...withImg] : pickedShots.length ? pickedShots.slice(0, 3) : [...shots].sort((a, b) => (b.note ? 1 : 0) - (a.note ? 1 : 0) || (b.confidence ?? 0) - (a.confidence ?? 0)).slice(0, 3)
+                const shown = expanded ? [...withImg] : pickShots(os, 3)   // đúng bộ ảnh mà bản xuất Excel/PDF sẽ dùng
                 const missRooms = locs.filter(l => !shots.some(o => o.room_id === l.room.id))
                 const cat = os[0]?.category ?? e.category ?? 'decor'
                 const ms = missingOf(e, lang), mk = new Set<string>(ms.map(m => String(m.key)))
