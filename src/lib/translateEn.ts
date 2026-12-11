@@ -57,7 +57,7 @@ export function planFill(d: ProjectData, force = false, times?: ChangeTimes): Tr
     // Ô tiếng Anh đang lẫn chữ tiếng Việt (chép nguyên từ bản Việt / trang hãng, chưa dịch) → dịch lại bằng AI
     if (viWords(row[ef]) >= 2) add(kind, row, label, ef, row[vf], row[ef], true)
   }
-  for (const e of d.entries) if (e.status !== 'rejected') for (const [vf, ef] of EF) check('entry', e, `${e.code} · ${e.name_vn}`, vf, ef)
+  for (const e of d.entries) if (e.status !== 'rejected') for (const [vf, ef] of EF) if (ef !== 'composition_en' || 'composition_en' in e) check('entry', e, `${e.code} · ${e.name_vn}`, vf, ef)
   for (const r of d.rooms) check('room', r, r.code, 'name_vn', 'name_en')
   return out
 }

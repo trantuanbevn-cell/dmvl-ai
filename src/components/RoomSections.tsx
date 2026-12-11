@@ -51,7 +51,7 @@ function Ed({ e, k, area, ph, num, w, miss }: { e: Entry; k: K; area?: boolean; 
     const error = await saveEntry(e, patch)
     if (error) { alert(error.message); return }
     // SONG NGỮ: sửa / xoá tiếng Việt → tiếng Anh dịch lại / xoá theo ngay
-    if (k === 'composition' || (String(k).endsWith('_vn') && String(k).replace(/_vn$/, '_en') in e)) syncCellNow(e, String(k), val as string | null).catch(err => toast('Chưa dịch được tiếng Anh: ' + String((err as Error).message ?? err)))
+    if ((k === 'composition' && 'composition_en' in e) || (String(k).endsWith('_vn') && String(k).replace(/_vn$/, '_en') in e)) syncCellNow(e, String(k), val as string | null).catch(err => toast('Chưa dịch được tiếng Anh: ' + String((err as Error).message ?? err)))
   }
   const dl = String(k).endsWith('_vn') ? 'vn' : String(k).endsWith('_en') ? 'en' : ['product_code', 'color_hex', 'product_url'].includes(String(k)) || num ? 'none' : 'name'
   const common = { value: v, placeholder: ph, 'data-lang': dl, 'data-bullet': bulletOf(String(k)), readOnly: !canEdit, className: miss ? 'miss' : undefined, title: miss ? 'Thiếu thông tin – cần điền' : undefined, onChange: (x: any) => setV(x.target.value), onBlur: save, onClick: (x: any) => x.stopPropagation(), style: w ? { width: w } : undefined }
@@ -453,7 +453,7 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
                       {canEdit && <button className="btn ghost sm" title="Thêm hình phối cảnh" onClick={ev => { ev.stopPropagation(); setShotRoom(null); setShotFor(e) }}>＋ ảnh</button>}{cbar(e, 'loc')}</td>
                     <td>{shortBi(e, 'name', 30, lang) && <div className="ed-line bi"><Ed e={e} k="name_vn" miss={M('name_vn' as any)} ph="Tên hạng mục" /><span className="bi-sl">/</span><Ed e={e} k="name_en" miss={M('name_en' as any)} ph="Item name (English)" /></div>}{[...(shortBi(e, 'name', 30, lang) ? [] : pair('name', lang)), ...pair('material', lang), ...pair('desc', lang)].map(k => <div key={String(k)} className="ed-line">{lang === 'both' && <i>{flag(k)}</i>}<Ed e={e} k={k} miss={M(k) || (!!e.spec_stale && String(k).startsWith('desc'))} area={!String(k).startsWith('name')} ph={String(k).endsWith('_en') ? (String(k).startsWith('name') ? 'Item name (English – not translated yet)' : String(k).startsWith('material') ? 'Material / colour / finish' : 'Specification') : String(k).startsWith('name') ? 'Tên hạng mục' : String(k).startsWith('material') ? 'Vật liệu / màu / bề mặt' : 'Thông số kỹ thuật'} /></div>)}
                       {lang !== 'en' && <div className="ed-line lab"><i>Cấu tạo</i><Ed e={e} k="composition" miss={!!e.spec_stale} area ph="Cấu tạo (vật liệu thành phần)" /></div>}
-                      {lang !== 'vn' && (!!(e.composition ?? '').trim() || !!(e.composition_en ?? '').trim()) && <div className="ed-line lab en"><i>Composition</i><Ed e={e} k="composition_en" area ph="Composition (English – not translated yet)" /></div>}
+                      {lang !== 'vn' && 'composition_en' in e && (!!(e.composition ?? '').trim() || !!(e.composition_en ?? '').trim()) && <div className="ed-line lab en"><i>Composition</i><Ed e={e} k="composition_en" area ph="Composition (English – not translated yet)" /></div>}
                       {cbar(e, 'spec')}
                       {!isFinish(e) && (() => {
                         const fr = refsOf(e, fctx), fi = finishIssues(e, fctx), fl = finishLines(e, d.entries, x => symMap.get(x.id) ?? x.code)
