@@ -9,7 +9,7 @@ export type Entry = {
   name_vn: string; name_en: string | null; part_vn: string | null; part_en: string | null
   material_vn: string | null; material_en: string | null; color_hex: string | null
   desc_vn: string | null; desc_en: string | null; perf_vn: string | null; perf_en: string | null; standards: string | null
-  composition: string | null; parent_id: string | null
+  composition: string | null; composition_en?: string | null; parent_id: string | null
   brand: string | null; product_code: string | null; product_name: string | null; product_url: string | null; product_image_url: string | null; origin: string | null
   candidates: Candidate[]
   qty: number | null; unit: string | null; qty_flag: string | null; qty_note: string | null

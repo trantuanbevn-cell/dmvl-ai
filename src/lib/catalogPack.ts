@@ -14,7 +14,7 @@ export type CatalogPack = {
   mats?: Record<string, string>
   entries: PackEntry[]
 }
-const FIELDS = ['code', 'group_code', 'category', 'name_vn', 'name_en', 'part_vn', 'part_en', 'material_vn', 'material_en', 'color_hex', 'desc_vn', 'desc_en', 'perf_vn', 'perf_en', 'standards', 'composition',
+const FIELDS = ['code', 'group_code', 'category', 'name_vn', 'name_en', 'part_vn', 'part_en', 'material_vn', 'material_en', 'color_hex', 'desc_vn', 'desc_en', 'perf_vn', 'perf_en', 'standards', 'composition', 'composition_en',
   'brand', 'product_code', 'product_name', 'product_url', 'origin', 'qty', 'unit', 'qty_note', 'source', 'status', 'loc_note_vn', 'loc_note_en', 'note_vn', 'note_en', 'sort']
 const PAIRS = ['name', 'part', 'material', 'desc', 'perf', 'note', 'loc_note']
 const pad = (n: number) => String(n).padStart(3, '0')

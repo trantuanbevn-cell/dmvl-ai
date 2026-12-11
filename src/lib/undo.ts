@@ -6,7 +6,7 @@ export type Batch = { ids: number[]; minId: number; maxId: number; user_id: stri
 
 const TBL: Record<string, string> = { entries: 'mã vật liệu', rooms: 'phòng', occurrences: 'vị trí / hình khoanh', project_rules: 'quy định' }
 const ACT: Record<string, string> = { INSERT: 'Thêm', UPDATE: 'Sửa', DELETE: 'Xoá' }
-const FLD: Record<string, string> = { name_vn: 'Tên', name_en: 'Tên EN', part_vn: 'Bộ phận', material_vn: 'Vật liệu', desc_vn: 'Mô tả', desc_en: 'Mô tả EN', composition: 'Cấu tạo', brand: 'Hãng', product_code: 'Mã SP', origin: 'Xuất xứ', note_vn: 'Ghi chú', note_en: 'Ghi chú EN', status: 'Trạng thái', category: 'Hạng mục', group_code: 'Nhóm', code: 'Mã', finish_refs: 'Lớp hoàn thiện', finish_ok: 'Cảnh báo bỏ qua', bbox: 'Vị trí khoanh', room_id: 'Phòng', qty: 'Số lượng', section_key: 'Nhóm hiển thị', color_hex: 'Màu', product_url: 'Link', mat_view: 'Ảnh vật liệu' }
+const FLD: Record<string, string> = { name_vn: 'Tên', name_en: 'Tên EN', part_vn: 'Bộ phận', material_vn: 'Vật liệu', desc_vn: 'Mô tả', desc_en: 'Mô tả EN', composition: 'Cấu tạo', composition_en: 'Cấu tạo EN', brand: 'Hãng', product_code: 'Mã SP', origin: 'Xuất xứ', note_vn: 'Ghi chú', note_en: 'Ghi chú EN', status: 'Trạng thái', category: 'Hạng mục', group_code: 'Nhóm', code: 'Mã', finish_refs: 'Lớp hoàn thiện', finish_ok: 'Cảnh báo bỏ qua', bbox: 'Vị trí khoanh', room_id: 'Phòng', qty: 'Số lượng', section_key: 'Nhóm hiển thị', color_hex: 'Màu', product_url: 'Link', mat_view: 'Ảnh vật liệu' }
 
 export async function loadUndo(projectId: string): Promise<UndoRow[]> {
   const { data } = await supabase.from('undo_log').select('*').eq('project_id', projectId).order('id', { ascending: false }).limit(800)

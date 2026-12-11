@@ -42,7 +42,7 @@ export async function mergeQuick(occ: Occurrence[], all: Entry[], src: Entry, tg
     if (e.id === src.id) continue
     const p: Record<string, unknown> = {}, o2: Record<string, unknown> = {}
     if (e.parent_id === src.id) { p.parent_id = e.id === tgt.id ? null : tgt.id; o2.parent_id = e.parent_id }
-    if (e.composition?.includes(src.code)) { p.composition = e.composition.replace(new RegExp(`\\b${src.code}\\b`, 'g'), tgt.code); o2.composition = e.composition }
+    if (e.composition?.includes(src.code)) { p.composition = e.composition.replace(new RegExp(`\\b${src.code}\\b`, 'g'), tgt.code); o2.composition = e.composition; if (e.composition_en) { p.composition_en = e.composition_en.replace(new RegExp(`\\b${src.code}\\b`, 'g'), tgt.code); o2.composition_en = e.composition_en } }
     if ((e.finish_refs ?? []).includes(src.id)) { p.finish_refs = [...new Set((e.finish_refs ?? []).map(x => (x === src.id ? tgt.id : x)))]; o2.finish_refs = e.finish_refs }
     if (Object.keys(p).length) { const { error } = await supabase.from('entries').update(p).eq('id', e.id); if (error) throw new Error(error.message); rec.patches.push({ id: e.id, old: o2 }) }
   }

@@ -13,7 +13,7 @@ export type TrItem = { key: string; kind: 'entry' | 'room'; id: string; field: s
 const norm = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim()
 /** So nội dung tiếng Việt bỏ qua cách trình bày (gạch đầu dòng, khoảng trắng) – chỉ đổi trình bày thì không phải dịch lại */
 const same = (a: unknown, b: unknown) => { const f = (v: unknown) => String(v ?? '').split('\n').map(l => l.replace(/^\s*(?:[-–—•*·+]\s*)/, '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').toLowerCase(); return f(a) === f(b) }
-const EF: [string, string, string][] = [['name_vn', 'name_en', 'tên'], ['part_vn', 'part_en', 'bộ phận'], ['material_vn', 'material_en', 'vật liệu'], ['desc_vn', 'desc_en', 'thông số'], ['perf_vn', 'perf_en', 'tính chất'], ['note_vn', 'note_en', 'ghi chú'], ['loc_note_vn', 'loc_note_en', 'ghi chú vị trí']]
+const EF: [string, string, string][] = [['name_vn', 'name_en', 'tên'], ['part_vn', 'part_en', 'bộ phận'], ['material_vn', 'material_en', 'vật liệu'], ['desc_vn', 'desc_en', 'thông số'], ['perf_vn', 'perf_en', 'tính chất'], ['note_vn', 'note_en', 'ghi chú'], ['composition', 'composition_en', 'cấu tạo'], ['loc_note_vn', 'loc_note_en', 'ghi chú vị trí']]
 /** Số từ tiếng Việt (có dấu) lẫn trong một ô tiếng Anh */
 const viWords = (v: unknown) => (String(v ?? '').match(/[\p{L}]*[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ][\p{L}]*/giu) ?? []).length
 const blank = (v: unknown) => v == null || String(v).trim() === ''
@@ -139,7 +139,7 @@ export async function syncEnglish(d: ProjectData, log: (s: string) => void = () 
 
 /** Đồng bộ NGAY một ô vừa sửa tiếng Việt (gọi khi rời ô): VN trống → xoá EN; VN có → dịch lại EN (từ điển, phần khó thì AI) */
 export async function syncCellNow(row: any, vf: string, vi: string | null, kind: 'entry' | 'room' = 'entry', projectName?: string): Promise<void> {
-  const ef = vf.replace(/_vn$/, '_en'); if (ef === vf) return
+  const ef = vf === 'composition' ? 'composition_en' : vf.replace(/_vn$/, '_en'); if (ef === vf) return
   const prevEn = row[ef] ?? null
   if (blank(vi)) { if (!blank(prevEn)) await put({ key: '', kind, id: row.id, field: ef, vi: '', draft: '', ok: true, label: '', prevEn, src: row.en_src ?? null, clear: true }, null); return }
   const s = String(vi).trim(), r = translateViText(s)

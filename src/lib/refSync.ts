@@ -5,7 +5,7 @@ import { symbolMap } from './sections'
 import type { Entry } from './types'
 
 /** Các ô chữ của vật liệu có thể nhắc tới mã/ký hiệu của vật liệu khác */
-export const REF_FIELDS = ['desc_vn', 'desc_en', 'note_vn', 'note_en', 'perf_vn', 'perf_en', 'composition', 'product_code', 'material_vn', 'material_en', 'loc_note_vn', 'loc_note_en', 'standards', 'part_vn', 'part_en', 'name_vn', 'name_en'] as const
+export const REF_FIELDS = ['desc_vn', 'desc_en', 'note_vn', 'note_en', 'perf_vn', 'perf_en', 'composition', 'composition_en', 'product_code', 'material_vn', 'material_en', 'loc_note_vn', 'loc_note_en', 'standards', 'part_vn', 'part_en', 'name_vn', 'name_en'] as const
 
 /** token cũ → token mới, cho cả mã nội bộ (FB-03) lẫn ký hiệu bản vẽ (FAB-03). Ký hiệu bản vẽ thắng khi trùng token */
 export function refMap(before: Entry[], after: Entry[]): Map<string, string> {

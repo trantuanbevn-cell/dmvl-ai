@@ -18,7 +18,7 @@ export async function mergeEntries(keep: Entry, dup: Entry, all: Entry[]) {
   // các mã tổ hợp nhắc tới mã bị gộp → đổi sang mã giữ lại
   for (const e of all) if (e.id !== dup.id && e.composition?.includes(dup.code)) {
     const re = new RegExp(`\\b${dup.code}\\b`, 'g')
-    await must(supabase.from('entries').update({ composition: e.composition.replace(re, keep.code) }).eq('id', e.id))
+    await must(supabase.from('entries').update({ composition: e.composition.replace(re, keep.code), ...(e.composition_en ? { composition_en: e.composition_en.replace(re, keep.code) } : {}) }).eq('id', e.id))
   }
   // các mục nền đang trỏ tới mã hoàn thiện bị gộp → trỏ sang mã giữ lại
   for (const e of all) if (e.id !== dup.id && (e.finish_refs ?? []).includes(dup.id)) await must(supabase.from('entries').update({ finish_refs: [...new Set((e.finish_refs ?? []).map(x => (x === dup.id ? keep.id : x)))] }).eq('id', e.id))

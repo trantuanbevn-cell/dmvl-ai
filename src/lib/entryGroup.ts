@@ -12,6 +12,6 @@ export async function changeGroup(e: Entry, group: string, all: Entry[]) {
   const code = `${group}-${String(max + 1).padStart(2, '0')}`
   const patch: Record<string, unknown> = { group_code: group, code, section_key: customSectionOfGroup(group) }
   const comp = compOnGroupChange((e as Entry & { composition?: string | null }).composition, e.group_code, group)
-  if (comp !== (e as Entry & { composition?: string | null }).composition) patch.composition = comp
+  if (comp !== (e as Entry & { composition?: string | null }).composition) { patch.composition = comp; patch.composition_en = null }
   return saveEntry(e, patch)
 }

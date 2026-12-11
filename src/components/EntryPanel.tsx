@@ -162,6 +162,7 @@ export default function EntryPanel({ d, entry, onClose, issues, focusOcc }: { d:
         <Field bad={B('perf_en') || ('perf_en'.startsWith('qty') && B('qty'))} e={entry} k="perf_en" label="Performance requirements (check only, not exported)" area onSaved={saved} />
         <Field bad={B('note_en') || ('note_en'.startsWith('qty') && B('qty'))} e={entry} k="note_en" label="Designer remarks" area onSaved={saved} />
       </>}
+      <Field bad={B('composition_en')} e={entry} k="composition_en" label="Composition (English)" area onSaved={saved} />
       <Field bad={B('standards') || ('standards'.startsWith('qty') && B('qty'))} e={entry} k="standards" label="Tiêu chuẩn tham chiếu (chỉ để kiểm tra, không xuất file)" onSaved={saved} />
       <Field bad={B('composition') || ('composition'.startsWith('qty') && B('qty'))} e={entry} k="composition" label="Cấu tạo (vật liệu thành phần theo mã)" onSaved={saved} />
         {canEdit && compDefault(entry.group_code) && !(entry.composition ?? '').trim() && <button type="button" className="btn sm" style={{ marginTop: -4 }} onClick={async () => { await saveEntry(entry, { composition: compDefault(entry.group_code) }); d.reload() }}>↻ Điền cấu tạo theo nhóm: {compDefault(entry.group_code)}</button>}
