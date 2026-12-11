@@ -11,6 +11,7 @@ import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, hostOf, pair, type Seg, type EntryCells } from './biText'
 import type { Project, Room, Page, Entry, Occurrence } from './types'
 import { STATUS_VN, STATUS_EN, SOURCE_VN, SOURCE_EN } from './types'
+import { saveBlob } from './saveFile'
 
 export type ExportData = { project: Project; rooms: Room[]; pages: Page[]; entries: Entry[]; occ: Occurrence[] }
 const BROWN = 'FF6B3A1F', SAND = 'FFD9C8B4', ORANGE = 'FFC57542'
@@ -223,10 +224,6 @@ export async function exportExcel(d: ExportData, o: ExportOpts) {
   }
   const buf = await wb.xlsx.writeBuffer()
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = exportBaseName(d.project, o.fileTail || undefined) + '.xlsx'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  saveBlob(blob, exportBaseName(d.project, o.fileTail || undefined) + '.xlsx')
 }
 export { groupOf }

@@ -3,6 +3,7 @@ import { syncEnglish } from '../../lib/translateEn'
 import { useAuth } from '../../lib/auth'
 import { exportExcel, filterEntries, exportBaseName } from '../../lib/exportExcel'
 import { printSchedule, buildScheduleHtml } from '../../lib/exportPrint'
+import { onSaved, lastSaved } from '../../lib/saveFile'
 import { supabase } from '../../lib/supabase'
 import { allSections, bandTitle, PRESETS, defaultOpts, groupBySection, planSheets, EXPORT_SETS, entriesInExport, type ExportOpts, type SheetTarget, type Lang } from '../../lib/sections'
 import type { ProjectData } from '../../lib/useProject'
@@ -82,6 +83,9 @@ export default function ExportTab({ d }: { d: ProjectData }) {
     await go('bundle', async data => { for (const x of EXPORT_SETS) { if (!x.keys().some(k => allShown.some(s => s.key === k))) continue; await exportExcel(data, { ...o, only: x.keys(), fileTail: x.tail, quote: x.budget }); await new Promise(r => setTimeout(r, 700)) } })
   }
 
+  // File vừa tạo: luôn hiện link để bấm tải tay (trình duyệt chặn tải tự động thì vẫn lấy được file)
+  const [saved, setSaved] = useState(lastSaved())
+  useEffect(() => onSaved(setSaved), [])
   let lastBand = ''
   return (
     <div className="card stack">
@@ -147,6 +151,7 @@ export default function ExportTab({ d }: { d: ProjectData }) {
         <button className="btn" disabled={!!busy || !n} onClick={() => go('pdf', data => printSchedule(data, o))}>🖨 Xuất PDF</button>
         {busy && <span className="spinner" />}
       </div>
+      {saved && <div className="note" style={{ marginTop: 6 }}>Đã tạo xong <b>{saved.name}</b>. Nếu trình duyệt không tự tải về, bấm <a href={saved.url} download={saved.name}><b>⬇ Tải file</b></a> (Chrome: biểu tượng ⤓ hoặc 🔒 trên thanh địa chỉ → Cài đặt trang web → <i>Tự động tải xuống</i> → Cho phép).</div>}
       {prev && <div className="modal-bg" style={{ zIndex: 80 }} onMouseDown={e => { if (e.target === e.currentTarget && prev !== 'loading') setPrev(null) }}>
         <div className="modal" style={{ width: '95vw', maxWidth: 'none', height: '90vh', display: 'flex', flexDirection: 'column' }}>
           <div className="row between"><h3 style={{ margin: 0 }}>Xem trước bảng danh mục ({n} mã)</h3><button className="btn ghost sm" onClick={() => setPrev(null)}>✕ Đóng</button></div>
