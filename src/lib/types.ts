@@ -25,7 +25,7 @@ export type Entry = {
   en_src?: EnSrc | null
   section_key?: string | null
   changed_at?: string | null
-  mat_view?: { img?: string | null; region?: number[] | null; lay?: { x: number; y: number; w: number }[] | null } | null
+  mat_view?: { img?: string | null; region?: number[] | null } | null
   mat_extra?: { img?: string | null; region?: number[] | null }[] | null
 }
 export type Occurrence = { id: string; entry_id: string; room_id: string | null; page_id: string | null; category: string | null; bbox: number[] | null; qty: number | null; confidence: number | null; note: string | null; view?: CropViewT | null }

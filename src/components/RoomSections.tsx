@@ -1,4 +1,3 @@
-import { pickShots } from '../lib/pickShots'
 import { bulletOf } from '../lib/spell'
 import { useErrHl, HlBackdrop } from './ErrHighlight'
 import { syncCellNow } from '../lib/translateEn'
@@ -27,7 +26,6 @@ import type { ProjectData } from '../lib/useProject'
 import type { Entry, Occurrence, Room } from '../lib/types'
 import { missingPairs, locateMissingShots } from '../lib/locateShots'
 import OccCrop from './OccCrop'
-import { ShotBoard, MatBoard } from './ImgBoard'
 import AddShot from './AddShot'
 import RoomShotFallback from './RoomShotFallback'
 import GroupPicker from './GroupPicker'
@@ -356,11 +354,6 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
     setScanning(null)
   }
   /** Ghi chú cho hình: vd “Phối cảnh gốc: thảm – đã đổi sang sàn vinyl” (hình giữ nguyên, người xem hiểu ngữ cảnh) */
-  const togglePick = async (o: Occurrence) => {
-    const { error } = await supabase.from('occurrences').update({ view: { ...(o.view ?? {}), pick: !o.view?.pick } }).eq('id', o.id)
-    if (error) alert(error.message); else d.reload()
-  }
-  const [allShots, setAllShots] = useState<Set<string>>(new Set())
   const setNote = async (o: Occurrence, text: string | null) => {
     const { error } = await supabase.from('occurrences').update({ note: text || null, origin: 'manual' }).eq('id', o.id)
     if (error) alert(error.message); else d.reload()
@@ -436,9 +429,7 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
                 for (const o of withImg) if (o.note && !shots.includes(o)) shots.push(o)
                 if (fo) { const i = shots.indexOf(fo); if (i > 0) { shots.splice(i, 1); shots.unshift(fo) } }
                 // Bảng ngoài chỉ để 3 ảnh đại diện (ảnh có ghi chú → độ tin cậy cao trước); đủ ảnh xem ở khung chi tiết khi bấm vào dòng
-                const pickedShots = withImg.filter(o => o.view?.pick)
-                const expanded = allShots.has(e.id)
-                const shown = expanded ? [...withImg] : pickShots(os, 3)   // đúng bộ ảnh mà bản xuất Excel/PDF sẽ dùng
+                const shown = [...shots].sort((a, b) => (b.note ? 1 : 0) - (a.note ? 1 : 0) || (b.confidence ?? 0) - (a.confidence ?? 0)).slice(0, 3)
                 const missRooms = locs.filter(l => !shots.some(o => o.room_id === l.room.id))
                 const cat = os[0]?.category ?? e.category ?? 'decor'
                 const ms = missingOf(e, lang), mk = new Set<string>(ms.map(m => String(m.key)))
@@ -454,12 +445,9 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
                       {shortBi(e, 'part', 24, lang) ? <div className="ed-line bi"><Ed e={e} k="part_vn" ph="Bộ phận áp dụng" /><span className="bi-sl">/</span><Ed e={e} k="part_en" ph="Part (EN)" /></div> : pair('part', lang).map(k => <div key={String(k)} className={'ed-line' + (String(k).endsWith('_en') ? ' en' : '')}>{lang === 'both' && <i>{flag(k)}</i>}<Ed e={e} k={k} ph="Bộ phận áp dụng" /></div>)}</td>
                     <td className={'c-loc' + (locs.length > 10 ? ' many' : '')}><div className="loc-flow">{(() => { const real = realRooms(); const all = real.length > 1 && real.every(r => locs.some(l => l.room.id === r.id)); return all ? <span className="loc-tag all" title={`Áp dụng cho ${real.length} phòng`}>★ Tất cả các phòng{canEdit && <a className="loc-x" title="Bỏ khỏi tất cả các phòng" onClick={ev => { ev.stopPropagation(); delAllLoc(e) }}>✕</a>}</span> : null })()}{locs.filter(() => { const real = realRooms(); return !(real.length > 1 && real.every(r => locs.some(l => l.room.id === r.id))) }).map(l => <span key={l.room.id} className={'loc-tag' + (l.room.id === room?.id ? ' here' : '') + (canEdit ? ' drag' : '')} draggable={canEdit} title={canEdit ? 'Kéo thả sang vật liệu khác để chuyển CẢ phòng này (vị trí + hình phối cảnh). Giữ Ctrl để sao chép.' : undefined} onDragStart={ev => { ev.dataTransfer.setData('text/dmvl-room', e.id + '|' + l.room.id); ev.dataTransfer.effectAllowed = 'copyMove' }} onDragEnd={() => setDropId(null)}>{roomName(l.room, lang)}{canEdit && <a className="loc-x" title="Bỏ vị trí này" onClick={ev => { ev.stopPropagation(); delLoc(e, l.room) }}>✕</a>}</span>)}
                       </div>{canEdit && locs.length > 0 && <select className="loc-add" value="" onClick={x => x.stopPropagation()} onChange={x => { const r = d.rooms.find(z => z.id === x.target.value); if (!r) return; const add = (cur: string | null | undefined, t: string, w: string) => (cur?.trim() ? cur.trim().replace(/\.$/, '') + '; ' : w + ' ') + t; saveEntry(e, { loc_note_vn: add(e.loc_note_vn, r.name_vn, 'Trừ:'), loc_note_en: add(e.loc_note_en, r.name_en || r.name_vn, 'Except:') }).then(er => er && alert(er.message)) }}><option value="">⊘ ghi chú: trừ phòng…</option>{d.rooms.map(r => <option key={r.id} value={r.id}>{r.code} {r.name_vn}</option>)}</select>}{canEdit && <select className="loc-add" value="" onClick={x => x.stopPropagation()} onChange={x => x.target.value === '__all' ? addAllLoc(e) : addLoc(e, x.target.value)}><option value="">＋ thêm phòng…</option>{realRooms().some(r => !locs.some(l => l.room.id === r.id)) && <option value="__all">★ Tất cả các phòng ({realRooms().length})</option>}{d.rooms.filter(r => !locs.some(l => l.room.id === r.id)).map(r => <option key={r.id} value={r.id}>{r.code} {r.name_vn}</option>)}</select>}{(canEdit || e.loc_note_vn || e.loc_note_en) && <div className="loc-note">{lang !== 'en' && <div className="ed-line"><Ed e={e} k="loc_note_vn" ph="Ghi chú vị trí (vd. trừ WC, chỉ khu lưu trú…)" /></div>}{lang !== 'vn' && <div className="ed-line en"><Ed e={e} k="loc_note_en" ph="Location note (EN)" /></div>}</div>}{cbar(e, 'loc')}</td>
-                    <td className="c-img"><ShotBoard d={d} occ={os} eid={e.id} />{withImg.length > 0 && <details className="img-manage"><summary>⚙ Quản lý ảnh ({withImg.length})</summary>{shown.length ? shown.map(o => <span key={o.id} className="shot-wrap" draggable={canEdit} title={canEdit ? 'Kéo thả sang vật liệu khác để chuyển ảnh của phòng này (cả vị trí phòng). Giữ Ctrl = sao chép; giữ Shift = chỉ riêng hình này' : undefined} onDragStart={ev => { ev.dataTransfer.setData('text/dmvl-occ', o.id); ev.dataTransfer.effectAllowed = 'copyMove' }} onDragEnd={() => setDropId(null)}><OccCrop d={d} o={o} height={64} maxWidth={90} /><div className="shot-cap" title={o.note ?? ''} onClick={ev => { ev.stopPropagation(); if (canEdit) { setNoteTxt(o.note ?? ''); setShotNote(o) } }}>{o.room_id ? d.rooms.find(r => r.id === o.room_id)?.code : ''}{o.note ? ' · ' + o.note : canEdit ? ' ✎' : ''}</div>{canEdit && withImg.length > 1 && <a className={'shot-pick' + (o.view?.pick ? ' on' : '')} title={o.view?.pick ? 'Đang được đưa ra bản xuất – bấm để bỏ chọn' : 'Chọn ảnh này đưa ra bản xuất (tối đa 3 ảnh)'} onClick={ev => { ev.stopPropagation(); togglePick(o) }}>{o.view?.pick ? '★' : '☆'}</a>}{canEdit && <a className="shot-x" title="Xoá hình này" onClick={ev => { ev.stopPropagation(); delShot(o) }}>✕</a>}</span>)
+                    <td className="c-img">{shown.length ? shown.map(o => <span key={o.id} className="shot-wrap" draggable={canEdit} title={canEdit ? 'Kéo thả sang vật liệu khác để chuyển ảnh của phòng này (cả vị trí phòng). Giữ Ctrl = sao chép; giữ Shift = chỉ riêng hình này' : undefined} onDragStart={ev => { ev.dataTransfer.setData('text/dmvl-occ', o.id); ev.dataTransfer.effectAllowed = 'copyMove' }} onDragEnd={() => setDropId(null)}><OccCrop d={d} o={o} height={64} maxWidth={90} /><div className="shot-cap" title={o.note ?? ''} onClick={ev => { ev.stopPropagation(); if (canEdit) { setNoteTxt(o.note ?? ''); setShotNote(o) } }}>{o.room_id ? d.rooms.find(r => r.id === o.room_id)?.code : ''}{o.note ? ' · ' + o.note : canEdit ? ' ✎' : ''}</div>{canEdit && <a className="shot-x" title="Xoá hình này" onClick={ev => { ev.stopPropagation(); delShot(o) }}>✕</a>}</span>)
                       : null}
-                    {withImg.length > 3 && <div className="small" style={{ cursor: 'pointer', color: 'var(--orange)' }} onClick={ev => { ev.stopPropagation(); setAllShots(s => { const n = new Set(s); n.has(e.id) ? n.delete(e.id) : n.add(e.id); return n }) }}>{expanded ? '▲ Thu gọn' : `▼ Hiện đủ ${withImg.length} ảnh để chọn ★`}</div>}
-                    {withImg.length > 1 && <div className="small muted">{pickedShots.length ? `★ ${pickedShots.length} ảnh được chọn đưa ra bản xuất` : 'Bản xuất tự chọn ≤3 ảnh · bấm ☆ để tự chọn'}</div>}
-                    {(shots.length > shown.length || missRooms.length > 0) && !expanded && <div className="small muted" style={{ cursor: 'pointer' }} title="Bấm vào dòng để xem đủ ảnh các phòng">＋ {shots.length > shown.length ? `${shots.length - shown.length} ảnh khác` : ''}{shots.length > shown.length && missRooms.length ? ' · ' : ''}{missRooms.length ? `${missRooms.length} phòng chưa khoanh` : ''} – bấm để xem đủ</div>}
-                    </details>}
+                    {(shots.length > shown.length || missRooms.length > 0) && <div className="small muted" style={{ cursor: 'pointer' }} title="Bấm vào dòng để xem đủ ảnh các phòng">＋ {shots.length > shown.length ? `${shots.length - shown.length} ảnh khác` : ''}{shots.length > shown.length && missRooms.length ? ' · ' : ''}{missRooms.length ? `${missRooms.length} phòng chưa khoanh` : ''} – bấm để xem đủ</div>}
                     {!shots.length && <div className="ic-none tiny" style={canEdit ? { cursor: 'pointer' } : undefined} title={canEdit ? 'Bấm để chọn ảnh phòng (theo tầng) và khoanh vật liệu' : undefined} onClick={canEdit ? ev => { ev.stopPropagation(); setShotRoom(null); setShotFor(e) } : undefined}><span>{e.source === 'inferred' ? 'Suy luận' : 'Chưa có ảnh'}{canEdit ? ' – bấm để chọn' : ''}</span></div>}
                     {isAdmin && locs.some(l => !shots.some(o => o.room_id === l.room.id) && d.pages.some(p => p.room_id === l.room.id && p.kind === 'render')) && <div><button className="btn ghost sm" title="AI chỉ bổ sung ảnh khoanh còn thiếu (an toàn: không tạo mới, không đổi dữ liệu)" onClick={ev => { ev.stopPropagation(); scanMissing(e, locs.filter(l => !shots.some(o => o.room_id === l.room.id)).map(l => l.room.id)) }}>🔍 AI khoanh {locs.filter(l => !shots.some(o => o.room_id === l.room.id)).length} phòng còn thiếu</button></div>}
                       {canEdit && <button className="btn ghost sm" title="Thêm hình phối cảnh" onClick={ev => { ev.stopPropagation(); setShotRoom(null); setShotFor(e) }}>＋ ảnh</button>}{cbar(e, 'loc')}</td>
@@ -479,7 +467,7 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
                       })()}
                       </td>
                     <td className="c-brand"><div className="ed-pre"><b>{lang === 'en' ? 'Origin' : 'Xuất xứ'}:</b><Ed e={e} k="origin" ph="Xuất xứ" /></div><div className="ed-pre"><b>{lang === 'en' ? 'Brand' : 'Thương hiệu'}:</b><Ed e={e} k="brand" ph="Hãng / thương hiệu" /></div>{cbar(e, 'brand')}</td>
-                    <td className="c-mat"><MatBoard d={d} e={e} /><details className="img-manage" open={!(e.mat_view?.img || e.product_image_url || (e.mat_extra ?? []).length)}><summary>⚙ Quản lý ảnh vật liệu</summary><MatImage d={d} e={e} /></details>
+                    <td className="c-mat"><MatImage d={d} e={e} />
                       <LinkCell d={d} e={e} />{cbar(e, 'mat')}</td>
                     <td>{pair('note', lang).map(k => <div key={String(k)} className="ed-line">{lang === 'both' && <i>{flag(k)}</i>}<Ed e={e} k={k} area ph="Ghi chú" /></div>)}<OpFlagBadge d={d} entryId={e.id} /><OpRuleBadge d={d} entryId={e.id} />{cbar(e, 'note')}</td>
                     <td className="c-act"><div className="act-col"><StatusDot s={e.status} />

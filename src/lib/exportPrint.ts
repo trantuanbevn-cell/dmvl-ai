@@ -1,8 +1,8 @@
 import { CATEGORIES } from './codes'
 import { vlLines, groupBySection, sectionTitle, bandTitle, exportSymbols, symbolOf, tx, planSheets, entriesInExport, PREFIXES, prefixLabel, type ExportOpts } from './sections'
 import { signedUrls } from './supabase'
-import { extraPaths } from './matImages'
-import { shotItems, matItems, matLays, layoutBox, pairArea, boxHtml, BOX_W, BOX_HR } from './imgLayout'
+import { matMontage, extraPaths } from './matImages'
+import { viewCanvas, regionCanvas } from './crop'
 import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
@@ -38,14 +38,18 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   const catL = (k: string) => { const c = CATEGORIES.find(x => x.key === k); return c ? tx(c.vn, c.en, L) : k }
   // ảnh từng dòng dựng SONG SONG (6 luồng) trước khi ghép bảng – trước đây dựng tuần tự nên 100 mã chạy rất lâu
   const prep = async (e: typeof list[number]) => {
-    const occ = d.occ.filter(o => o.entry_id === e.id)
-    const shots = await shotItems(occ, pageById, urls)
-    const mats = await matItems(e, urls)
-    const laysA = shots.map(x => x.occ.view?.lay), laysB = matLays(e)
-    const A = pairArea({ ars: shots.map(i => i.ar), lays: laysA }, { ars: mats.map(i => i.ar), lays: laysB })
-    return { occ, imgs: shots, mats, lay1: layoutBox(shots.map(i => i.ar), laysA, A), lay2: layoutBox(mats.map(i => i.ar), laysB, A) }
+      const occ = d.occ.filter(o => o.entry_id === e.id)
+      const best = occ.filter(o => o.bbox && (o.page_id || o.view?.img)).sort((a, b) => (b.note ? 1 : 0) - (a.note ? 1 : 0) || (b.confidence ?? 0) - (a.confidence ?? 0))[0]
+      let img = ''
+      if (best) { const p = best.page_id ? pageById.get(best.page_id) : undefined; if (p || best.view?.img) { try { img = `<img src="${(await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, 900, true)).toDataURL('image/jpeg', 0.92)}">` + (best.note ? `<small style="color:#c00;display:block">${esc(best.note)}</small>` : '') } catch { /* */ } } }
+      let matUrl = ''
+      try { matUrl = (await matMontage(e, urls)) ?? '' } catch { /* */ }
+      const mvSrc = e.mat_view?.img ? urls[e.mat_view.img] : e.product_image_url
+      if (!matUrl && mvSrc && (e.mat_view?.img || e.mat_view?.region)) { try { matUrl = (await regionCanvas(mvSrc, e.mat_view?.region, 300)).toDataURL('image/png') } catch { /* */ } }
+      const map = matUrl ? `<img src="${matUrl}">` : e.product_image_url ? `<img src="${esc(e.product_image_url)}">` : ''
+    return { occ, img, map }
   }
-  const pre = new Map<string, Awaited<ReturnType<typeof prep>>>()
+  const pre = new Map<string, { occ: typeof d.occ; img: string; map: string }>()
   { const q = [...entriesInExport(list, o)]; await Promise.all(Array.from({ length: 6 }, async () => { for (let e = q.shift(); e; e = q.shift()) { try { pre.set(e.id, await prep(e)) } catch { /* dòng lỗi ảnh vẫn xuất chữ */ } } })) }
   let rows = '', lastBand = ''
   const sheets = planSheets(groupBySection(list), o)
@@ -57,12 +61,9 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
     let stt = 0
     for (const e of items) {
       stt++
-      const { occ, imgs, mats, lay1, lay2 } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), imgs: [], mats: [], lay1: [], lay2: [] }
+      const { occ, img, map } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), img: '', map: '' }
       const locs = locationsOf(e.id, d.occ, d.rooms, d.pages)
       const cl = entryCells(e, L, [...new Set(occ.map(o => o.category ?? e.category).filter(Boolean) as string[])], locs, finishLines(e, d.entries, y => symbolOf(y, L, sym.legacy, sym.en)), allRoomsCount(locs, d.rooms))
-      // cả hai cột ảnh dùng CHUNG một khung chuẩn (cùng cỡ, bám trên-trái); bố cục chỉnh tay trong phần mềm được giữ nguyên
-      const img = boxHtml(imgs, lay1, esc) + imgs.filter(x => x.note).map(x => `<small style="color:#c00;display:block">${esc(x.note!)}</small>`).join('')
-      const map = boxHtml(mats, lay2, esc) || (e.product_image_url ? `<img src="${esc(e.product_image_url)}" style="max-width:100%">` : '')
       rows += `<tr class="${e.changed_at ? 'chg' : !print && e.source === 'inferred' && e.status !== 'approved' ? 'inf' : ''}"><td>${stt}</td><td class="code">${esc(symbolOf(e, L, sym.legacy, sym.en))}</td><td class="code">${esc(vlLines(e.product_code, symbolOf(e, L, sym.legacy, sym.en)).join('\n')).replace(/\n/g, '<br>')}</td><td>${html1(cl.cat)}</td><td>${cl.loc2.length ? `<div style="display:flex;gap:8px"><div style="flex:1">${html1(cl.loc)}</div><div style="flex:1">${html1(cl.loc2)}</div></div>` : html1(cl.loc)}</td><td class="im">${img}</td>
         <td>${html1(cl.spec)}</td>
         <td>${html1(cl.brand)}</td><td class="im">${map}${e.product_url ? e.product_url.split(/\s+/).filter(Boolean).map(u => `<div class="lk"><a href="${esc(u)}">🔗 ${esc(hostOf(u))}</a></div>`).join('') : ''}</td>
@@ -75,12 +76,12 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   let extra = ''
   const th2 = (t: string) => `<th>${t}</th>`
   if (o.roomSheet) {
-    const entryById = new Map(entriesInExport(list, o).map(e => [e.id, e]))
+    const entryById = new Map(list.map(e => [e.id, e]))
     const body = d.rooms.map(rm => `<tr><td>${esc(tx(rm.name_vn, rm.name_en, L).replace('\n', ' / '))}</td>${CATEGORIES.map(c => `<td>${esc([...new Set(d.occ.filter(x => x.room_id === rm.id && (x.category ?? entryById.get(x.entry_id)?.category) === c.key).map(x => { const e = entryById.get(x.entry_id); return e ? symbolOf(e, L, sym.legacy, sym.en) : '' }).filter(Boolean))].join(' · '))}</td>`).join('')}</tr>`).join('')
     extra += `<h2 class="brk">${esc(L === 'en' ? 'Room finish' : 'Theo phòng')}</h2><table><thead><tr>${th2(esc(h('Phòng', 'Room')))}${CATEGORIES.map(c => th2(esc(tx(c.vn, c.en, L).replace('\n', ' / ')))).join('')}</tr></thead><tbody>${body}</tbody></table>`
   }
   if (o.legend) {
-    const used = PREFIXES.filter(p => entriesInExport(list, o).some(e => p.groups.includes(e.group_code)))
+    const used = PREFIXES.filter(p => list.some(e => p.groups.includes(e.group_code)))
     extra += `<h2 class="brk">${esc(L === 'en' ? 'Legend' : 'Chú giải ký hiệu')}</h2><table><thead><tr>${th2(esc(h('KÍ HIỆU', 'CODE')))}${th2(esc(h('Tên tiếng Anh', 'English name')))}${th2(esc(h('Tên tiếng Việt', 'Vietnamese name')))}${th2(esc(h('Bao gồm', 'Includes')))}</tr></thead><tbody>${used.map(p => `<tr><td class="code">${esc(prefixLabel(p.prefix))}</td><td>${esc(p.en)}</td><td>${esc(p.vn)}</td><td>${esc(L === 'en' ? p.includes_en : L === 'vn' ? p.includes_vn : `${p.includes_vn}\n${p.includes_en}`)}</td></tr>`).join('')}</tbody></table><p class="sub"><i>${esc(h('Ghi chú: ký hiệu = viết tắt tiếng Anh của họ vật liệu; loại con (gỗ tự nhiên, gỗ công nghiệp…) ghi ở cột Hạng mục/Thông số.', 'Note: code = English abbreviation of the material family; sub-types (solid wood, engineered wood…) are described in the Item / Specification columns.'))}</i></p>`
   }
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(exportBaseName(d.project, o.fileTail || undefined))}</title><style>
@@ -91,11 +92,11 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   td { border:1px solid #c9b9a8; padding:3px; vertical-align:top; word-wrap:break-word } thead { display:table-header-group }
   tr { page-break-inside:avoid } tr.sh td { background:#222; color:#fff; font-size:12px; font-weight:bold } tr.brk { page-break-before: always } h2.brk { page-break-before: always; font-size:13px; color:#6B3A1F }
   tr.b td { background:#6B3A1F; color:#fff; font-weight:bold; font-size:11px } tr.g td { background:#d9d9d9; font-weight:bold; font-size:10px }
-  tr.inf td { background:#FFF9E5 } tr.chg td { background:#FFE8B0 } td.code { font-weight:bold; color:#6B3A1F; text-align:left } td.im { vertical-align:top; text-align:left } td.im img { max-width:100%; max-height:150px; display:block; margin-bottom:3px } .iwrap { width:100%; max-width:${BOX_W}px; margin:0 } .ibox { position:relative; width:100%; height:0; padding-bottom:${(BOX_HR * 100).toFixed(1)}%; overflow:hidden } td.im .ibox img { position:absolute; max-width:none; max-height:none; margin:0 }
+  tr.inf td { background:#FFF9E5 } tr.chg td { background:#FFE8B0 } td.code { font-weight:bold; color:#6B3A1F; text-align:left } td.im img { max-width:100%; max-height:150px; display:block; margin-bottom:3px }
   .vn { font-weight:bold } .en { font-style:italic; margin-bottom:2px } .vn + .vn, .n + .n { margin-top:1px } td div { line-height:1.3 } th .vn, th .en { font-weight:bold } .lk { margin-top:3px; word-break:break-all } .sw { width:60px; height:44px; border:1px solid #aaa } small { color:#666 } .w { color:#c00 } a { color:#1F4E9A; font-size:8px }
   </style></head><body><h1>${hd('BẢNG DANH MỤC VẬT LIỆU HOÀN THIỆN', 'FINISHES & FF&E MATERIAL SCHEDULE')}</h1>
   <div class="sub"><b>${both ? `${esc('DỰ ÁN: ' + d.project.name)}<br><i>${esc('PROJECT: ' + d.project.name)}</i>` : esc((L === 'en' ? 'PROJECT: ' : 'DỰ ÁN: ') + d.project.name)}</b><br>${both ? `${esc('ĐỊA ĐIỂM: ' + (d.project.location ?? ''))}<br><i>${esc('LOCATION: ' + (d.project.location ?? ''))}</i>` : esc((L === 'en' ? 'LOCATION: ' : 'ĐỊA ĐIỂM: ') + (d.project.location ?? ''))}</div>
-  <table><colgroup><col style="width:2.2%"><col style="width:5%"><col style="width:6%"><col style="width:6.5%"><col style="width:12%"><col style="width:13.5%"><col style="width:23.8%"><col style="width:9%"><col style="width:13.5%"><col style="width:8.5%">${o.quote ? '<col style="width:4%"><col style="width:3%"><col style="width:5%"><col style="width:5%">' : ''}</colgroup>
+  <table><colgroup><col style="width:2.2%"><col style="width:5.5%"><col style="width:6.5%"><col style="width:7.5%"><col style="width:14%"><col style="width:14%"><col style="width:26%"><col style="width:10.5%"><col style="width:8.5%"><col style="width:5.3%">${o.quote ? '<col style="width:4%"><col style="width:3%"><col style="width:5%"><col style="width:5%">' : ''}</colgroup>
   <thead>${bandRow}<tr>${H.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
   ${extra}
   ${print ? '<script>window.onload=()=>setTimeout(()=>window.print(),400)</script>' : ''}</body></html>`

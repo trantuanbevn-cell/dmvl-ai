@@ -5,7 +5,6 @@ import { vlLines, prefixLabel, PREFIXES, groupBySection, sectionTitle, bandTitle
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas, swatchBase64, loadImage } from './crop'
-import { shotItems, matItems, matLays, layoutBox, pairArea, usedH, BOX_W, COL_CHARS, type BoxItem, type URect } from './imgLayout'
 import { locationsOf, locationLines } from './locations'
 import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, hostOf, pair, type Seg, type EntryCells } from './biText'
@@ -42,9 +41,9 @@ function columns(o: ExportOpts, h: Ctx['h']): Col[] {
   const c: Col[] = [
     { key: 'stt', head: h('STT', 'No.'), w: 5, band: 'content' }, { key: 'sym', head: h('KÍ HIỆU BẢN VẼ', 'DRAWING CODE'), w: 16, band: 'content' }, { key: 'mavl', head: h('KÍ HIỆU VL', 'MATERIAL CODE'), w: 17, band: 'content' },
     { key: 'cat', head: h('Hạng mục', 'Item'), w: 13, band: 'content' }, { key: 'loc', head: h('Vị trí', 'Location'), w: 22, band: 'content' }, { key: 'loc2', head: '', w: 22, band: 'content' },
-    { key: 'render', head: h('Hình ảnh phối cảnh', 'Render image'), w: COL_CHARS, band: 'content' },
+    { key: 'render', head: h('Hình ảnh phối cảnh', 'Render image'), w: 44, band: 'content' },
     { key: 'spec', head: h('Thông số kỹ thuật', 'Technical specification'), w: 46, band: 'ref' },
-    { key: 'brand', head: h('Xuất xứ/ Thương hiệu', 'Origin / Brand'), w: 22, band: 'ref' }, { key: 'sample', head: h('Hình ảnh vật liệu', 'Material image'), w: COL_CHARS, band: 'ref' },
+    { key: 'brand', head: h('Xuất xứ/ Thương hiệu', 'Origin / Brand'), w: 22, band: 'ref' }, { key: 'sample', head: h('Hình ảnh vật liệu', 'Material image'), w: 26, band: 'ref' },
     { key: 'note', head: h('Ghi chú', 'Remarks'), w: 26, band: 'ref' },
   ]
   if (o.quote) c.push(
@@ -132,30 +131,32 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
       if (e.product_url) { const us = e.product_url.split(/\s+/).filter(Boolean), lc = row.getCell(ci('sample')); lc.value = { text: '🔗 ' + hostOf(us[0]) + (us.length > 1 ? ` (+${us.length - 1} link)` : ''), hyperlink: us[0] }; if (us.length > 1) lc.note = us.join('\n'); lc.font = { name: 'Arial', size: 8, color: { argb: 'FF1F4E9A' }, underline: true }; lc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: false, shrinkToFit: true } }  // link sản phẩm nằm ngay dưới hình vật liệu
       const wOf = (k: string) => cols[ci(k) - 1].w
       const l2w = !cl.loc2.length
-      row.height = Math.max(48, wrapCount(cl.loc, l2w ? wOf('loc') * 2 : wOf('loc')) * 12.5 + 8, wrapCount(cl.loc2, wOf('loc')) * 12.5 + 8, ...(['cat', 'spec', 'brand', 'note'] as const).map(k => wrapCount(cl[k], wOf(k)) * 12.5 + 8))
+      row.height = Math.max(150, wrapCount(cl.loc, l2w ? wOf('loc') * 2 : wOf('loc')) * 12.5 + 8, wrapCount(cl.loc2, wOf('loc')) * 12.5 + 8, ...(['cat', 'spec', 'brand', 'note'] as const).map(k => wrapCount(cl[k], wOf(k)) * 12.5 + 8))
       if (l2w) ws.mergeCells(r, ci('loc'), r, ci('loc2'))
+      const best = occ.filter(o2 => o2.bbox && (o2.page_id || o2.view?.img)).sort((a2, b2) => (b2.note ? 1 : 0) - (a2.note ? 1 : 0) || (b2.confidence ?? 0) - (a2.confidence ?? 0))[0]
       const rc = ci('render'), sc = ci('sample')
-      // HAI CỘT ẢNH: cùng khung chuẩn, ảnh hai bên cùng diện tích nên cân nhau; đặt ảnh bằng toạ độ EMU tuyệt đối
-      const colPx = COL_CHARS * 7 + 5, boxPx = Math.min(BOX_W, colPx - 12), EMU = 9525
-      const shotIt = await shotItems(occ, pageById, urls)
-      let mats: BoxItem[] = []
-      try { mats = await matItems(e, urls) } catch { /* */ }
-      if (!mats.some(it => !it.raw) && e.product_image_url) { const pb = await productImage(e.product_image_url); if (pb) mats = [{ src: 'data:image/png;base64,' + pb, ar: 1 }] }
-      const matOk = mats.filter(it => !it.raw)
-      const laysA = shotIt.map(x => x.occ.view?.lay), laysB = matOk.length === mats.length ? matLays(e) : []
-      const A = pairArea({ ars: shotIt.map(i => i.ar), lays: laysA }, { ars: matOk.map(i => i.ar), lays: laysB })
-      const lay1 = layoutBox(shotIt.map(i => i.ar), laysA, A), lay2 = layoutBox(matOk.map(i => i.ar), laysB, A)
-      row.height = Math.max(row.height ?? 0, Math.ceil((Math.max(usedH(lay1), usedH(lay2)) * boxPx + 10) * 0.75))
-      const place = (items: BoxItem[], rects: URect[], colIdx: number) => {
-        items.forEach((it, i) => {
-          const q = rects[i]; if (!q) return
-          const id = wb.addImage({ base64: it.src.split(',')[1], extension: it.src.startsWith('data:image/png') ? 'png' : 'jpeg' })
-          ws.addImage(id, { tl: { nativeCol: colIdx - 1, nativeColOff: Math.round((q.x * boxPx + 5) * EMU), nativeRow: r - 1, nativeRowOff: Math.round((q.y * boxPx + 4) * EMU) } as any, ext: { width: q.w * boxPx, height: q.h * boxPx } })
-        })
+      if (best) {
+        const pg = best.page_id ? pageById.get(best.page_id) : undefined
+        const u = pg ? urls[pg.image_path] : best.view?.img ? urls[best.view.img] : undefined
+        if (u) {
+          try {
+            const c = await viewCanvas(u, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, 900, true)
+            const id = wb.addImage({ base64: c.toDataURL('image/jpeg', 0.93).split(',')[1], extension: 'jpeg' })
+            const scale = Math.min(300 / c.width, 190 / c.height)
+            ws.addImage(id, { tl: { col: rc - 1 + 0.05, row: r - 1 + 0.05 }, ext: { width: c.width * scale, height: c.height * scale } })
+            if (best.note) { const nc = row.getCell(rc); nc.value = best.note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
+          } catch { /* bỏ qua ảnh lỗi */ }
+        }
+      }   // không có ảnh phối cảnh: để trống ô (chủ sản phẩm yêu cầu, không ghi chú gì)
+      let mapB64: string | null = null
+      try { const mm = await matMontage(e, urls); if (mm) mapB64 = mm.split(',')[1] } catch { /* */ }
+      const mvSrc = e.mat_view?.img ? urls[e.mat_view.img] : e.product_image_url
+      if (!mapB64 && mvSrc && (e.mat_view?.img || e.mat_view?.region)) { try { mapB64 = (await regionCanvas(mvSrc, e.mat_view?.region, 300)).toDataURL('image/png').split(',')[1] } catch { /* ảnh ngoài bị chặn → dùng ảnh gốc */ } }
+      if (!mapB64) mapB64 = e.product_image_url ? await productImage(e.product_image_url) : null
+      if (mapB64) {
+        const id = wb.addImage({ base64: mapB64, extension: 'png' })
+        ws.addImage(id, { tl: { col: sc - 1 + 0.08, row: r - 1 + 0.08 }, ext: { width: 120, height: 92 } })
       }
-      place(shotIt, lay1, rc)
-      if (shotIt.length === 1 && shotIt[0].note) { const nc = row.getCell(rc); nc.value = shotIt[0].note; nc.font = { name: 'Arial', size: 8, italic: true, color: { argb: 'FFC00000' } }; nc.alignment = { vertical: 'bottom', horizontal: 'left', wrapText: true } }
-      place(matOk, lay2, sc)
       r++
     }
   }
