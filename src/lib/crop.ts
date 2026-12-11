@@ -75,7 +75,7 @@ export function arrowGeomIn(bbox: number[], reg: { rx: number; ry: number; rw: n
 export const arrowGeom = (bbox: number[]) => arrowGeomIn(bbox, contextRegion(bbox))
 
 /** Chỉnh tay một ảnh crop: vùng cắt, mũi tên (toạ độ theo ảnh trang 0..1), ẩn mũi tên, hoặc ảnh thay thế (đường dẫn trong storage) */
-export type CropViewT = { region?: number[] | null; arrow?: { tail: number[]; tip: number[] } | null; noArrow?: boolean; img?: string | null; onImg?: boolean }
+export type CropViewT = { region?: number[] | null; arrow?: { tail: number[]; tip: number[] } | null; noArrow?: boolean; img?: string | null; onImg?: boolean; pick?: boolean }
 /** Ảnh tải từ máy có được khoanh vùng + mũi tên ngay trên chính nó không?
  *  - hạng mục không thuộc trang concept (pageUrl trùng replUrl): luôn khoanh trên ảnh đó
  *  - hạng mục có trang concept nhưng đã thay ảnh: chỉ khi người dùng bật 'khoanh trên ảnh này' (view.onImg) */
