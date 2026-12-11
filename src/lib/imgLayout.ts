@@ -9,9 +9,9 @@ import { extrasOf } from './matImages'
 // Khổ ảnh thống nhất: MỌI vật liệu (1 hay 3 ảnh) đều dùng chung một khung cỡ vừa phải,
 // nên khối ảnh các dòng nhìn đều nhau, không chỗ quá to chỗ quá nhỏ.
 export const BOX_W = 190                    // px khi xuất
-export const BOX_HR = 0.78                  // cao/rộng
+export const BOX_HR = 1                     // cao/rộng tối đa (khung vuông): ảnh ngang & vuông lấp kín bề ngang ô
 export const BOX_H = Math.round(BOX_W * BOX_HR)
-export const COL_CHARS = 29                 // bề rộng cột Excel của cả hai cột ảnh
+export const COL_CHARS = 28                 // bề rộng cột Excel của cả hai cột ảnh
 const GAP = 0.025                           // khe giữa các ảnh (theo bề rộng khung)
 
 /** Xếp hàng cho 1–3 ảnh: ưu tiên NẰM NGANG (cạnh nhau) để khối ảnh không bị dài;
@@ -25,21 +25,26 @@ function rowsFor(ars: number[]): number[][] {
   const w = ars.indexOf(Math.max(...ars))          // ảnh ngang nhất xuống hàng dưới, 2 ảnh kia lên trên
   return [ars.map((_, i) => i).filter(i => i !== w), [w]]
 }
-/** Bố cục tự động trong khung 1 × BOX_HR: mỗi hàng lấp kín bề ngang, bám mép trên-trái,
- *  thu nhỏ đều nếu quá cao (không phóng to quá cỡ thật của hàng). */
+/** Bố cục tự động trong khung 1 × BOX_HR.
+ *  – Mọi ảnh của CÙNG một vật liệu có DIỆN TÍCH BẰNG NHAU (lấy theo ảnh nhỏ nhất), tránh cái to cái nhỏ.
+ *  – Hàng lấp kín bề ngang khi có thể; ảnh quá cao mới phải thu nhỏ, khi đó hàng được căn giữa.
+ *  – Bám mép trên. */
 function autoBox(ars: number[]): URect[] {
   if (!ars.length) return []
   const rows = rowsFor(ars)
-  const hs = rows.map(r => (1 - GAP * (r.length - 1)) / r.reduce((s, i) => s + ars[i], 0))
-  const tot = hs.reduce((s, h) => s + h, 0) + GAP * (rows.length - 1)
-  const sc = Math.min(1, (BOX_HR - GAP * (rows.length - 1)) / Math.max(0.0001, tot - GAP * (rows.length - 1)))
+  // diện tích chung A: hàng chật nhất quyết định (ảnh nhỏ nhất làm chuẩn)
+  const A = Math.min(...rows.map(r => ((1 - GAP * (r.length - 1)) / r.reduce((s, i) => s + Math.sqrt(ars[i]), 0)) ** 2))
+  const w0 = ars.map(a => Math.sqrt(A * a)), h0 = ars.map((a, i) => w0[i] / a)
+  const rowH = rows.map(r => Math.max(...r.map(i => h0[i])))
+  const gaps = GAP * (rows.length - 1), tot = rowH.reduce((s, h) => s + h, 0)
+  const sc = Math.min(1, Math.max(0, BOX_HR - gaps) / Math.max(0.0001, tot))
   const out: URect[] = []
   let y = 0
   rows.forEach((r, ri) => {
-    const h = hs[ri] * sc
-    let x = 0
-    for (const i of r) { const w = ars[i] * h; out[i] = { x, y, w, h }; x += w + GAP }
-    y += h + GAP
+    const rw = r.reduce((s, i) => s + w0[i] * sc, 0) + GAP * (r.length - 1)
+    let x = Math.max(0, (1 - rw) / 2)
+    for (const i of r) { out[i] = { x, y, w: w0[i] * sc, h: h0[i] * sc }; x += w0[i] * sc + GAP }
+    y += rowH[ri] * sc + GAP
   })
   return out
 }
