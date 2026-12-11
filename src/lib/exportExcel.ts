@@ -5,7 +5,7 @@ import { vlLines, prefixLabel, PREFIXES, groupBySection, sectionTitle, bandTitle
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas, swatchBase64, loadImage } from './crop'
-import { shotItems, matItems, matLays, layoutBox, usedH, BOX_W, COL_CHARS, type BoxItem, type Lay } from './imgLayout'
+import { shotItems, matItems, matLays, layoutBox, pairArea, usedH, BOX_W, COL_CHARS, type BoxItem, type URect } from './imgLayout'
 import { locationsOf, locationLines } from './locations'
 import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, hostOf, pair, type Seg, type EntryCells } from './biText'
@@ -134,22 +134,22 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
       row.height = Math.max(48, wrapCount(cl.loc, l2w ? wOf('loc') * 2 : wOf('loc')) * 12.5 + 8, wrapCount(cl.loc2, wOf('loc')) * 12.5 + 8, ...(['cat', 'spec', 'brand', 'note'] as const).map(k => wrapCount(cl[k], wOf(k)) * 12.5 + 8))
       if (l2w) ws.mergeCells(r, ci('loc'), r, ci('loc2'))
       const rc = ci('render'), sc = ci('sample')
-      // HAI CỘT ẢNH dùng chung một khung chuẩn cỡ vừa (ảnh mọi dòng đều nhau), bám mép trên-trái
-      const colPx = COL_CHARS * 7 + 5, boxPx = Math.min(BOX_W, colPx - 12)
+      // HAI CỘT ẢNH: cùng khung chuẩn, ảnh hai bên cùng diện tích nên cân nhau; đặt ảnh bằng toạ độ EMU tuyệt đối
+      const colPx = COL_CHARS * 7 + 5, boxPx = Math.min(BOX_W, colPx - 12), EMU = 9525
       const shotIt = await shotItems(occ, pageById, urls)
       let mats: BoxItem[] = []
       try { mats = await matItems(e, urls) } catch { /* */ }
       if (!mats.some(it => !it.raw) && e.product_image_url) { const pb = await productImage(e.product_image_url); if (pb) mats = [{ src: 'data:image/png;base64,' + pb, ar: 1 }] }
       const matOk = mats.filter(it => !it.raw)
-      const lay1 = layoutBox(shotIt.map(i => i.ar), shotIt.map(x => x.occ.view?.lay))
-      const lay2 = layoutBox(matOk.map(i => i.ar), matOk.length === mats.length ? matLays(e) : [])
+      const laysA = shotIt.map(x => x.occ.view?.lay), laysB = matOk.length === mats.length ? matLays(e) : []
+      const A = pairArea({ ars: shotIt.map(i => i.ar), lays: laysA }, { ars: matOk.map(i => i.ar), lays: laysB })
+      const lay1 = layoutBox(shotIt.map(i => i.ar), laysA, A), lay2 = layoutBox(matOk.map(i => i.ar), laysB, A)
       row.height = Math.max(row.height ?? 0, Math.ceil((Math.max(usedH(lay1), usedH(lay2)) * boxPx + 10) * 0.75))
-      const rowPx = (row.height ?? 48) * 4 / 3
-      const place = (items: BoxItem[], rects: ReturnType<typeof layoutBox>, colIdx: number) => {
+      const place = (items: BoxItem[], rects: URect[], colIdx: number) => {
         items.forEach((it, i) => {
           const q = rects[i]; if (!q) return
           const id = wb.addImage({ base64: it.src.split(',')[1], extension: it.src.startsWith('data:image/png') ? 'png' : 'jpeg' })
-          ws.addImage(id, { tl: { col: colIdx - 1 + (q.x * boxPx + 6) / colPx, row: r - 1 + (q.y * boxPx + 4) / rowPx }, ext: { width: q.w * boxPx, height: q.h * boxPx } })
+          ws.addImage(id, { tl: { nativeCol: colIdx - 1, nativeColOff: Math.round((q.x * boxPx + 5) * EMU), nativeRow: r - 1, nativeRowOff: Math.round((q.y * boxPx + 4) * EMU) } as any, ext: { width: q.w * boxPx, height: q.h * boxPx } })
         })
       }
       place(shotIt, lay1, rc)

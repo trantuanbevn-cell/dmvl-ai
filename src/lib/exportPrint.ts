@@ -2,7 +2,7 @@ import { CATEGORIES } from './codes'
 import { vlLines, groupBySection, sectionTitle, bandTitle, exportSymbols, symbolOf, tx, planSheets, entriesInExport, PREFIXES, prefixLabel, type ExportOpts } from './sections'
 import { signedUrls } from './supabase'
 import { extraPaths } from './matImages'
-import { shotItems, matItems, matLays, boxHtml, BOX_W, BOX_HR, type BoxItem } from './imgLayout'
+import { shotItems, matItems, matLays, layoutBox, pairArea, boxHtml, BOX_W, BOX_HR } from './imgLayout'
 import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
@@ -41,9 +41,11 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
     const occ = d.occ.filter(o => o.entry_id === e.id)
     const shots = await shotItems(occ, pageById, urls)
     const mats = await matItems(e, urls)
-    return { occ, imgs: shots, mats }
+    const laysA = shots.map(x => x.occ.view?.lay), laysB = matLays(e)
+    const A = pairArea({ ars: shots.map(i => i.ar), lays: laysA }, { ars: mats.map(i => i.ar), lays: laysB })
+    return { occ, imgs: shots, mats, lay1: layoutBox(shots.map(i => i.ar), laysA, A), lay2: layoutBox(mats.map(i => i.ar), laysB, A) }
   }
-  const pre = new Map<string, { occ: typeof d.occ; imgs: Awaited<ReturnType<typeof shotItems>>; mats: BoxItem[] }>()
+  const pre = new Map<string, Awaited<ReturnType<typeof prep>>>()
   { const q = [...entriesInExport(list, o)]; await Promise.all(Array.from({ length: 6 }, async () => { for (let e = q.shift(); e; e = q.shift()) { try { pre.set(e.id, await prep(e)) } catch { /* dòng lỗi ảnh vẫn xuất chữ */ } } })) }
   let rows = '', lastBand = ''
   const sheets = planSheets(groupBySection(list), o)
@@ -55,12 +57,12 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
     let stt = 0
     for (const e of items) {
       stt++
-      const { occ, imgs, mats } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), imgs: [], mats: [] }
+      const { occ, imgs, mats, lay1, lay2 } = pre.get(e.id) ?? { occ: d.occ.filter(o => o.entry_id === e.id), imgs: [], mats: [], lay1: [], lay2: [] }
       const locs = locationsOf(e.id, d.occ, d.rooms, d.pages)
       const cl = entryCells(e, L, [...new Set(occ.map(o => o.category ?? e.category).filter(Boolean) as string[])], locs, finishLines(e, d.entries, y => symbolOf(y, L, sym.legacy, sym.en)), allRoomsCount(locs, d.rooms))
       // cả hai cột ảnh dùng CHUNG một khung chuẩn (cùng cỡ, bám trên-trái); bố cục chỉnh tay trong phần mềm được giữ nguyên
-      const img = boxHtml(imgs, imgs.map(x => x.occ.view?.lay), esc) + imgs.filter(x => x.note).map(x => `<small style="color:#c00;display:block">${esc(x.note!)}</small>`).join('')
-      const map = boxHtml(mats, matLays(e), esc) || (e.product_image_url ? `<img src="${esc(e.product_image_url)}" style="max-width:100%">` : '')
+      const img = boxHtml(imgs, lay1, esc) + imgs.filter(x => x.note).map(x => `<small style="color:#c00;display:block">${esc(x.note!)}</small>`).join('')
+      const map = boxHtml(mats, lay2, esc) || (e.product_image_url ? `<img src="${esc(e.product_image_url)}" style="max-width:100%">` : '')
       rows += `<tr class="${e.changed_at ? 'chg' : !print && e.source === 'inferred' && e.status !== 'approved' ? 'inf' : ''}"><td>${stt}</td><td class="code">${esc(symbolOf(e, L, sym.legacy, sym.en))}</td><td class="code">${esc(vlLines(e.product_code, symbolOf(e, L, sym.legacy, sym.en)).join('\n')).replace(/\n/g, '<br>')}</td><td>${html1(cl.cat)}</td><td>${cl.loc2.length ? `<div style="display:flex;gap:8px"><div style="flex:1">${html1(cl.loc)}</div><div style="flex:1">${html1(cl.loc2)}</div></div>` : html1(cl.loc)}</td><td class="im">${img}</td>
         <td>${html1(cl.spec)}</td>
         <td>${html1(cl.brand)}</td><td class="im">${map}${e.product_url ? e.product_url.split(/\s+/).filter(Boolean).map(u => `<div class="lk"><a href="${esc(u)}">🔗 ${esc(hostOf(u))}</a></div>`).join('') : ''}</td>

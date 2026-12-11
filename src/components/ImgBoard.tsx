@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import type { ProjectData } from '../lib/useProject'
 import type { Entry, Occurrence } from '../lib/types'
 import { pickShots } from '../lib/pickShots'
-import { shotItems, matItems, matLays, layoutBox, isManual, BOX_W, BOX_HR, type BoxItem, type Lay, type URect } from '../lib/imgLayout'
+import { shotItems, matItems, matLays, layoutBox, fitArea, isManual, BOX_W, BOX_HR, type BoxItem, type Lay, type URect } from '../lib/imgLayout'
 
 // hàng đợi 3 luồng: dựng ảnh khung cho hàng chục dòng cùng lúc không làm đơ trang
 let active = 0; const waiting: (() => void)[] = []
@@ -26,11 +26,25 @@ function useBuilt<T>(key: string, ready: boolean, build: () => Promise<T>): T | 
   }, [key, ready])   // eslint-disable-line react-hooks/exhaustive-deps
   return v
 }
+// Hai ô ảnh của cùng một dòng (phối cảnh ↔ vật liệu) dùng chung diện tích ảnh để cân nhau
+const areas = new Map<string, { s?: number; m?: number }>(), subs = new Set<() => void>()
+let ver = 0
+function publish(id: string, k: 's' | 'm', v: number | undefined) {
+  const cur = areas.get(id) ?? {}
+  if (cur[k] === v) return
+  areas.set(id, { ...cur, [k]: v }); ver++; subs.forEach(f => f())
+}
+function useShared(id: string, k: 's' | 'm', own: number | undefined) {
+  useEffect(() => { publish(id, k, own); return () => publish(id, k, undefined) }, [id, k, own])
+  useSyncExternalStore(cb => { subs.add(cb); return () => { subs.delete(cb) } }, () => ver)
+  const other = (areas.get(id) ?? {})[k === 's' ? 'm' : 's']
+  return own != null && other != null ? Math.min(own, other) : own
+}
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 
 /** Khung ảnh chuẩn – cùng bố cục với file Excel / PDF; kéo để dời, kéo góc dưới-phải để đổi cỡ */
-export function ImgBoard({ items, lays, canEdit, onSave }: { items: BoxItem[]; lays: (Lay | null | undefined)[]; canEdit: boolean; onSave: (l: Lay[] | null) => void }) {
-  const ars = items.map(i => i.ar), base = layoutBox(ars, lays), manual = isManual(items.length, lays)
+export function ImgBoard({ items, lays, area, canEdit, onSave }: { items: BoxItem[]; lays: (Lay | null | undefined)[]; area?: number; canEdit: boolean; onSave: (l: Lay[] | null) => void }) {
+  const ars = items.map(i => i.ar), base = layoutBox(ars, lays, area), manual = isManual(items.length, lays)
   const [drag, setDrag] = useState<URect[] | null>(null)
   const [sel, setSel] = useState<number | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -72,13 +86,16 @@ export function ImgBoard({ items, lays, canEdit, onSave }: { items: BoxItem[]; l
 }
 
 /** Cột "Hình ảnh phối cảnh": đúng bộ ≤3 ảnh mà file xuất dùng (ưu tiên ★ đã chọn) */
-export function ShotBoard({ d, occ }: { d: ProjectData; occ: Occurrence[] }) {
+export function ShotBoard({ d, occ, eid }: { d: ProjectData; occ: Occurrence[]; eid: string }) {
   const { canEdit } = useAuth()
   const picks = pickShots(occ, 3)
   const pageById = new Map(d.pages.map(p => [p.id, p]))
   const ready = picks.every(o => { const p = o.page_id ? pageById.get(o.page_id) : undefined; return (p ? !!d.urls[p.image_path] : true) && (o.view?.img ? !!d.urls[o.view.img] : true) })
   const key = 'S|' + picks.map(o => `${o.id}:${JSON.stringify(o.bbox)}:${JSON.stringify({ ...o.view, lay: null, pick: null })}`).join('|')
   const items = useBuilt(key, ready && picks.length > 0, () => shotItems(occ, pageById, d.urls, 480))
+  const lays = (items ?? []).map(i => i.occ.view?.lay)
+  const own = items?.length && !isManual(items.length, lays) ? fitArea(items.map(i => i.ar)) : undefined
+  const A = useShared(eid, 's', own)
   if (!picks.length) return null
   if (!items) return <div className="small muted">Đang dựng ảnh…</div>
   const save = async (ls: Lay[] | null) => {
@@ -86,7 +103,7 @@ export function ShotBoard({ d, occ }: { d: ProjectData; occ: Occurrence[] }) {
     const er = res.find(r => r.error)?.error; if (er) alert(er.message)
     d.reload()
   }
-  return <ImgBoard items={items} lays={items.map(i => i.occ.view?.lay)} canEdit={canEdit} onSave={save} />
+  return <ImgBoard items={items} lays={lays} area={A} canEdit={canEdit} onSave={save} />
 }
 
 /** Cột "Hình ảnh vật liệu": ảnh chính + ≤2 ảnh phụ, cùng khung chuẩn */
@@ -96,11 +113,14 @@ export function MatBoard({ d, e }: { d: ProjectData; e: Entry }) {
   const need = [e.mat_view?.img, ...((e.mat_extra ?? []).map(x => x?.img))].filter(Boolean) as string[]
   const ready = need.every(p => !!d.urls[p]) && !!(need.length || e.product_image_url)
   const items = useBuilt(key, ready, () => matItems(e, d.urls, 420))
+  const lays = matLays(e)
+  const own = items?.length && !isManual(items.length, lays) ? fitArea(items.map(i => i.ar)) : undefined
+  const A = useShared(e.id, 'm', own)
   if (!items?.length) return null
   const save = async (ls: Lay[] | null) => {
     const mv = { img: e.mat_view?.img ?? null, region: e.mat_view?.region ?? null, ...(ls ? { lay: ls } : {}) }
     const { error } = await supabase.from('entries').update({ mat_view: mv }).eq('id', e.id)
     if (error) alert(error.message); else d.reload()
   }
-  return <ImgBoard items={items} lays={matLays(e)} canEdit={canEdit} onSave={save} />
+  return <ImgBoard items={items} lays={lays} area={A} canEdit={canEdit} onSave={save} />
 }
