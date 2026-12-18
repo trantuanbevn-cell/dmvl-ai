@@ -306,7 +306,9 @@ export function exportSymbols(list: Entry[], renumber: boolean) {
     if (renumber) k = (cnt.get(pf) ?? 0) + 1
     else { k = Number(/(\d+)$/.exec(e.code)?.[1] ?? 0); if (!k || u.has(k)) k = Math.max(0, ...u) + 1 }
     cnt.set(pf, k); u.add(k)
-    en.set(e.id, `${pf}-${String(k).padStart(2, '0')}`)
+    // Sửa tay: giữ nguyên ký hiệu người dùng gõ. Số đếm vị trí vẫn tăng, nên mã đứng trước và đứng sau không bị nhảy số.
+    const man = (e.sym_manual ?? '').trim().toUpperCase()
+    en.set(e.id, man || `${pf}-${String(k).padStart(2, '0')}`)
   }
   return { legacy, en }
 }

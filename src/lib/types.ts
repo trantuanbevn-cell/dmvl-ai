@@ -6,6 +6,8 @@ export type Page = { id: string; project_id: string; page_no: number; image_path
 export type Candidate = { brand: string; product_code: string; product_name?: string; url: string; image_url?: string; reason_vn?: string; confidence?: number; verified?: boolean }
 export type Entry = {
   id: string; project_id: string; code: string; group_code: string; category: string | null
+  /** ký hiệu bản vẽ do người dùng tự gõ; để trống = phần mềm tự đánh số */
+  sym_manual?: string | null
   name_vn: string; name_en: string | null; part_vn: string | null; part_en: string | null
   material_vn: string | null; material_en: string | null; color_hex: string | null
   desc_vn: string | null; desc_en: string | null; perf_vn: string | null; perf_en: string | null; standards: string | null
