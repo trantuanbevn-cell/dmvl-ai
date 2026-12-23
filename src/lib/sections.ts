@@ -299,16 +299,26 @@ export function exportSymbols(list: Entry[], renumber: boolean) {
   const legacy = legacyCodes(list)
   const en = new Map<string, string>()
   const gi = (c: string) => GROUPS.findIndex(g => g.code === c)
-  const cnt = new Map<string, number>(), used = new Map<string, Set<number>>()
-  for (const e of [...list].sort((a, b) => gi(a.group_code) - gi(b.group_code) || a.code.localeCompare(b.code, undefined, { numeric: true }))) {
-    const pf = effPrefix(e), u = used.get(pf) ?? new Set<number>(); used.set(pf, u)
-    let k: number
-    if (renumber) k = (cnt.get(pf) ?? 0) + 1
-    else { k = Number(/(\d+)$/.exec(e.code)?.[1] ?? 0); if (!k || u.has(k)) k = Math.max(0, ...u) + 1 }
-    cnt.set(pf, k); u.add(k)
-    // Sửa tay: giữ nguyên ký hiệu người dùng gõ. Số đếm vị trí vẫn tăng, nên mã đứng trước và đứng sau không bị nhảy số.
-    const man = (e.sym_manual ?? '').trim().toUpperCase()
-    en.set(e.id, man || `${pf}-${String(k).padStart(2, '0')}`)
+  const sorted = [...list].sort((a, b) => gi(a.group_code) - gi(b.group_code) || a.code.localeCompare(b.code, undefined, { numeric: true }))
+  const used = new Map<string, Set<number>>(), man = new Map<string, string>()
+  // 1) Mã ĐÃ KHOÁ (đã duyệt) hoặc sửa tay: giữ nguyên ký hiệu và giữ luôn chỗ của số đó
+  for (const e of sorted) {
+    const m = (e.sym_manual ?? '').trim().toUpperCase(); if (!m) continue
+    man.set(e.id, m)
+    const pf = effPrefix(e), g = new RegExp(`^${pf}-0*(\\d+)$`).exec(m)
+    if (g) { const u = used.get(pf) ?? new Set<number>(); u.add(Number(g[1])); used.set(pf, u) }
+  }
+  // 2) Mã còn lại đánh số theo vị trí trong nhóm; số nào đã bị khoá thì nhảy qua (không bao giờ trùng, không đẩy mã đã duyệt)
+  const cnt = new Map<string, number>()
+  for (const e of sorted) {
+    const pf = effPrefix(e)
+    const pos = (cnt.get(pf) ?? 0) + 1; cnt.set(pf, pos)
+    const m = man.get(e.id); if (m) { en.set(e.id, m); continue }
+    const u = used.get(pf) ?? new Set<number>(); used.set(pf, u)
+    let k = renumber ? pos : (Number(/(\d+)$/.exec(e.code)?.[1] ?? 0) || pos)
+    while (u.has(k)) k++
+    u.add(k)
+    en.set(e.id, `${pf}-${String(k).padStart(2, '0')}`)
   }
   return { legacy, en }
 }

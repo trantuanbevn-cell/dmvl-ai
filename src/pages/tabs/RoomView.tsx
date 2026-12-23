@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { CATEGORIES, roomTypeLabel } from '../../lib/codes'
 import { allGroups, symbolMap, symbolOf } from '../../lib/sections'
 import { clampBox } from '../../lib/crop'
+import { approveEntries } from '../../lib/approve'
 import type { ProjectData } from '../../lib/useProject'
 import type { Entry, Occurrence } from '../../lib/types'
 import Crop from '../../components/Crop'
@@ -66,7 +67,7 @@ export default function RoomView({ d }: { d: ProjectData }) {
   const stats = useMemo(() => roomStats(d), [d])
   const passes = (e?: Entry) => !!e && (flt === 'all' || (flt === 'pending' ? e.status === 'pending' || e.status === 'review' : e.source === 'inferred'))
   const byCat = CATEGORIES.map(c => ({ c, rows: occ.filter(o => (o.category ?? entryById.get(o.entry_id)?.category) === c.key && passes(entryById.get(o.entry_id))) })).filter(x => x.rows.length)
-  const quick = async (e: Entry, status: Entry['status'], ev: React.MouseEvent) => { ev.stopPropagation(); await supabase.from('entries').update({ status }).eq('id', e.id); if (status === 'approved') syncLibrary(e.project_id, [{ ...e, status }]); d.reload() }
+  const quick = async (e: Entry, status: Entry['status'], ev: React.MouseEvent) => { ev.stopPropagation(); const er = status === 'approved' ? await approveEntries([e.id], d.entries) : (await supabase.from('entries').update({ status }).eq('id', e.id)).error; if (er) alert(er.message); if (status === 'approved') syncLibrary(e.project_id, [{ ...e, status }]); d.reload() }
   const goto = (dir: number) => { const i = d.rooms.findIndex(r => r.id === roomId); const r = d.rooms[i + dir]; if (r) { setSp({ room: r.id }); setPageIdx(0); setSel(null) } }
 
   const pick = (o: Occurrence) => {
@@ -113,7 +114,7 @@ export default function RoomView({ d }: { d: ProjectData }) {
     const ids = all.filter(id => !missingOf(entryById.get(id)!, lang).length), skip = all.length - ids.length
     if (!ids.length) return alert(skip ? `Cả ${skip} hạng mục còn thiếu thông tin – hãy điền/chọn vật liệu cho các dòng đỏ trước khi xác nhận.` : 'Không có hạng mục nào cần xác nhận.')
     if (!confirm(`Xác nhận ${ids.length} hạng mục đủ thông tin?${skip ? ` (${skip} dòng còn thiếu thông tin sẽ KHÔNG được xác nhận)` : ''} Dòng suy luận vẫn để chờ duyệt.`)) return
-    await supabase.from('entries').update({ status: 'approved' }).in('id', ids); d.reload()
+    const er = await approveEntries(ids, d.entries); if (er) alert(er.message); d.reload()
   }
   const addItem = () => { if (!room) return; setDlg({ group: add.group, category: add.category, name: add.name, hint: 'Hệ thống sẽ kiểm tra xem vật liệu này đã có mã chưa.' }); setAdd({ ...add, name: '' }) }
   const removeOcc = async (o: Occurrence) => { if (confirm('Bỏ hạng mục này khỏi phòng?')) { await supabase.from('occurrences').delete().eq('id', o.id); d.reload() } }

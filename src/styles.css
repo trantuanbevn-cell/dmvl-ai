@@ -514,3 +514,4 @@ input.hl-code { background: #fde2e1 !important; color: #b3261e; font-weight: 600
 tr:hover .sym-ed, .sym-ed:hover { color: var(--orange, #ef6c00) }
 .man-badge { display: inline-block; margin-top: 2px; padding: 0 5px; border-radius: 8px; background: #fdf0e0; color: #9a5b16; font-size: 10px; white-space: nowrap }
 .man-badge a { margin-left: 4px; cursor: pointer; text-decoration: none; font-weight: 700 }
+.man-badge.lock { background: #e8f2e3; color: #2f6b2f }

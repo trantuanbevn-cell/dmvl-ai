@@ -5,6 +5,7 @@ import RoomSections from './RoomSections'
 import { supabase } from '../lib/supabase'
 import { syncLibrary } from '../lib/matLibrary'
 import { useAuth } from '../lib/auth'
+import { approveEntries } from '../lib/approve'
 import type { ProjectData } from '../lib/useProject'
 import type { Lang } from '../lib/sections'
 
@@ -16,7 +17,7 @@ export default function MaterialPopup({ d, entryId, lang: l0, onClose, onDetail,
   const symMap = useMemo(() => symbolMap(d.entries), [d.entries])
   useEffect(() => { const k = (ev: KeyboardEvent) => { if (ev.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
   if (!e) return null
-  const setStatus = async (status: 'approved' | 'review') => { await supabase.from('entries').update({ status }).eq('id', e.id); if (status === 'approved') syncLibrary(e.project_id, [{ ...e, status }]); d.reload() }
+  const setStatus = async (status: 'approved' | 'review') => { const er = status === 'approved' ? await approveEntries([e.id], d.entries) : (await supabase.from('entries').update({ status }).eq('id', e.id)).error; if (er) alert(er.message); if (status === 'approved') syncLibrary(e.project_id, [{ ...e, status }]); d.reload() }
   return (
     <div className="modal-bg center" onMouseDown={onClose}>
       <div className="modal dup-modal" style={{ width: 'min(1560px, 98vw)', maxHeight: '97vh', padding: 14 }} onMouseDown={ev => ev.stopPropagation()}>
