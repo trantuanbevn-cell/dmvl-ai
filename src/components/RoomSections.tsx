@@ -22,6 +22,7 @@ import { KIND_VN } from '../lib/construction'
 import { CATEGORIES, CATEGORY_GROUPS } from '../lib/codes'
 import { groupBySection, sectionOf, allSections, sectionTitle, bandTitle, legacyCodes, symbolOf, symbolMap, BANDS, bandKeys, type Lang } from '../lib/sections'
 import { locationsOf } from '../lib/locations'
+import { shotsAll } from '../lib/shotPick'
 import type { ProjectData } from '../lib/useProject'
 import type { Entry, Occurrence, Room } from '../lib/types'
 import { missingPairs, locateMissingShots } from '../lib/locateShots'
@@ -428,17 +429,11 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
               <tbody>{items.map(e => {
                 const os = occ.filter(o => o.entry_id === e.id)
                 const locs = locationsOf(e.id, d.occ, d.rooms, d.pages)
-                // Mỗi phòng trong “Vị trí” = 1 ảnh tương ứng (ảnh tốt nhất); ảnh có ghi chú (vd vật liệu cũ đã thay) luôn được giữ thêm
+                // Ảnh khoanh: dùng CHUNG hàm với bản xuất (src/lib/shotPick.ts) để file Excel/PDF ra đúng ảnh đang thấy ở đây
                 const withImg = os.filter(o => o.bbox && (o.page_id || o.view?.img))
-                const best1 = new Map<string, Occurrence>()
-                for (const o of withImg) { const k = o.room_id ?? o.id; const c = best1.get(k); if (!c || (!!o.note && !c.note) || (!!o.note === !!c.note && (o.confidence ?? 0) > (c.confidence ?? 0))) best1.set(k, o) }
-                const fo = focusOcc ? withImg.find(o => o.id === focusOcc) : undefined
-                if (fo) best1.set(fo.room_id ?? fo.id, fo)
-                const shots: Occurrence[] = [...locs.map(l => best1.get(l.room.id)).filter(Boolean) as Occurrence[], ...withImg.filter(o => !o.room_id)]
-                for (const o of withImg) if (o.note && !shots.includes(o)) shots.push(o)
-                if (fo) { const i = shots.indexOf(fo); if (i > 0) { shots.splice(i, 1); shots.unshift(fo) } }
-                // Bảng ngoài chỉ để 3 ảnh đại diện (ảnh có ghi chú → độ tin cậy cao trước); đủ ảnh xem ở khung chi tiết khi bấm vào dòng
-                const shown = [...shots].sort((a, b) => (b.note ? 1 : 0) - (a.note ? 1 : 0) || (b.confidence ?? 0) - (a.confidence ?? 0)).slice(0, 3)
+                const shots = shotsAll(e.id, d.occ, d.rooms, d.pages, focusOcc)
+                // Bảng ngoài chỉ để 3 ảnh đại diện; đủ ảnh xem ở khung chi tiết khi bấm vào dòng
+                const shown = shots.slice(0, 3)
                 const missRooms = locs.filter(l => !shots.some(o => o.room_id === l.room.id))
                 const cat = os[0]?.category ?? e.category ?? 'decor'
                 const ms = missingOf(e, lang), mk = new Set<string>(ms.map(m => String(m.key)))

@@ -11,6 +11,7 @@ import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, ho
 import type { Project, Room, Page, Entry, Occurrence } from './types'
 import { STATUS_VN, STATUS_EN, SOURCE_VN, SOURCE_EN } from './types'
 import { saveBlob } from './saveFile'
+import { shotForExport } from './shotPick'
 
 export type ExportData = { project: Project; rooms: Room[]; pages: Page[]; entries: Entry[]; occ: Occurrence[] }
 const BROWN = 'FF6B3A1F', SAND = 'FFD9C8B4', ORANGE = 'FFC57542'
@@ -133,7 +134,7 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
       const l2w = !cl.loc2.length
       row.height = Math.max(150, wrapCount(cl.loc, l2w ? wOf('loc') * 2 : wOf('loc')) * 12.5 + 8, wrapCount(cl.loc2, wOf('loc')) * 12.5 + 8, ...(['cat', 'spec', 'brand', 'note'] as const).map(k => wrapCount(cl[k], wOf(k)) * 12.5 + 8))
       if (l2w) ws.mergeCells(r, ci('loc'), r, ci('loc2'))
-      const best = occ.filter(o2 => o2.bbox && (o2.page_id || o2.view?.img)).sort((a2, b2) => (b2.note ? 1 : 0) - (a2.note ? 1 : 0) || (b2.confidence ?? 0) - (a2.confidence ?? 0))[0]
+      const best = shotForExport(e.id, d.occ, d.rooms, d.pages)   // ĐÚNG ảnh đang hiện trong bảng của app
       const rc = ci('render'), sc = ci('sample')
       if (best) {
         const pg = best.page_id ? pageById.get(best.page_id) : undefined

@@ -3,6 +3,7 @@ import { vlLines, groupBySection, sectionTitle, bandTitle, exportSymbols, symbol
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas } from './crop'
+import { shotForExport } from './shotPick'
 import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
@@ -39,7 +40,7 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   // ảnh từng dòng dựng SONG SONG (6 luồng) trước khi ghép bảng – trước đây dựng tuần tự nên 100 mã chạy rất lâu
   const prep = async (e: typeof list[number]) => {
       const occ = d.occ.filter(o => o.entry_id === e.id)
-      const best = occ.filter(o => o.bbox && (o.page_id || o.view?.img)).sort((a, b) => (b.note ? 1 : 0) - (a.note ? 1 : 0) || (b.confidence ?? 0) - (a.confidence ?? 0))[0]
+      const best = shotForExport(e.id, d.occ, d.rooms, d.pages)   // ĐÚNG ảnh đang hiện trong bảng của app
       let img = ''
       if (best) { const p = best.page_id ? pageById.get(best.page_id) : undefined; if (p || best.view?.img) { try { img = `<img src="${(await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, 900, true)).toDataURL('image/jpeg', 0.92)}">` + (best.note ? `<small style="color:#c00;display:block">${esc(best.note)}</small>` : '') } catch { /* */ } } }
       let matUrl = ''
