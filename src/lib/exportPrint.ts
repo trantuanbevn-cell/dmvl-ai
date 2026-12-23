@@ -3,7 +3,7 @@ import { vlLines, groupBySection, sectionTitle, bandTitle, exportSymbols, symbol
 import { signedUrls } from './supabase'
 import { matMontage, extraPaths } from './matImages'
 import { viewCanvas, regionCanvas } from './crop'
-import { shotForExport } from './shotPick'
+import { shotsAll, MAX_SHOTS } from './shotPick'
 import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
@@ -39,9 +39,18 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
   // ảnh từng dòng dựng SONG SONG (6 luồng) trước khi ghép bảng – trước đây dựng tuần tự nên 100 mã chạy rất lâu
   const prep = async (e: typeof list[number]) => {
       const occ = d.occ.filter(o => o.entry_id === e.id)
-      const best = shotForExport(e.id, d.occ, d.rooms, d.pages)   // ĐÚNG ảnh đang hiện trong bảng của app
+      // ĐÚNG những ảnh đang hiện trong bảng của app (tối đa 3), xếp dọc như trên màn hình
+      const shots = shotsAll(e.id, d.occ, d.rooms, d.pages).slice(0, MAX_SHOTS)
+      const hMax = shots.length >= 3 ? 86 : shots.length === 2 ? 118 : 170
       let img = ''
-      if (best) { const p = best.page_id ? pageById.get(best.page_id) : undefined; if (p || best.view?.img) { try { img = `<img src="${(await viewCanvas(p ? urls[p.image_path] : undefined, best.bbox!, best.view, best.view?.img ? urls[best.view.img] : undefined, 900, true)).toDataURL('image/jpeg', 0.92)}">` + (best.note ? `<small style="color:#c00;display:block">${esc(best.note)}</small>` : '') } catch { /* */ } } }
+      for (const s of shots) {
+        const p = s.page_id ? pageById.get(s.page_id) : undefined
+        if (!p && !s.view?.img) continue
+        try {
+          const cv = await viewCanvas(p ? urls[p.image_path] : undefined, s.bbox!, s.view, s.view?.img ? urls[s.view.img] : undefined, shots.length > 1 ? 700 : 900, true)
+          img += `<img style="max-height:${hMax}px" src="${cv.toDataURL('image/jpeg', 0.92)}">` + (s.note ? `<small style="color:#c00;display:block">${esc(s.note)}</small>` : '')
+        } catch { /* bỏ qua ảnh lỗi */ }
+      }
       let matUrl = ''
       try { matUrl = (await matMontage(e, urls)) ?? '' } catch { /* */ }
       const mvSrc = e.mat_view?.img ? urls[e.mat_view.img] : e.product_image_url

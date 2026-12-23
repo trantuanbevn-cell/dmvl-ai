@@ -21,6 +21,8 @@ export function shotsAll(entryId: string, allOcc: Occurrence[], rooms: Room[], p
   if (fo) { const i = shots.indexOf(fo); if (i > 0) { shots.splice(i, 1); shots.unshift(fo) } }
   return shots.sort((a, b) => (b.note ? 1 : 0) - (a.note ? 1 : 0) || (b.confidence ?? 0) - (a.confidence ?? 0))
 }
+/** Số ảnh tối đa hiển thị cho một mã – dùng chung cho bảng trong app và file xuất */
+export const MAX_SHOTS = 3
 /** Ảnh đưa vào file xuất: đúng ảnh đầu tiên mà bảng trong app đang hiện cho mã đó (không có thì rỗng) */
 export const shotForExport = (entryId: string, allOcc: Occurrence[], rooms: Room[], pages: Page[]): Occurrence | undefined =>
   shotsAll(entryId, allOcc, rooms, pages)[0]
