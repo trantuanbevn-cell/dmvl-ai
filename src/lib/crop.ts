@@ -116,20 +116,23 @@ export async function contextCanvas(url: string, bbox: number[], maxEdge = 560, 
   const g = c.getContext('2d')!
   g.drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height)
   if (!arrow || G.hide) return c
-  const a = G, W = c.width, H = c.height, lw = bold ? Math.max(5, Math.max(W, H) / 85) : Math.max(2, Math.max(W, H) / 240)
+  // Nét khoanh đỏ: LUÔN MẢNH và đều nhau giữa các ảnh. Độ dày tính theo cỡ ảnh chứ không đặt sàn px lớn,
+  // nên ảnh crop nhỏ hay lớn, khi thu về cùng khổ trong file xuất đều ra nét như nhau.
+  // Bản xuất dựng ảnh ở cỡ gấp ~2 lần khổ in, nên nét cố định 2,2px cho ra đúng ~1px trên file ở MỌI mã (1, 2 hay 3 ảnh)
+  const a = G, W = c.width, H = c.height, lw = bold ? 2.2 : Math.max(1.6, Math.max(W, H) / 300)
   const draw = (color: string, extra: number) => {
     g.strokeStyle = color; g.fillStyle = color; g.lineCap = 'round'; g.lineJoin = 'round'
     g.lineWidth = (bold ? lw * 1.0 : lw * 0.85) + extra
     g.strokeRect(a.box.x * W, a.box.y * H, a.box.w * W, a.box.h * H)
     const x1 = a.tail.x * W, y1 = a.tail.y * H, x2 = a.tip.x * W, y2 = a.tip.y * H
-    const ang = Math.atan2(y2 - y1, x2 - x1), hl = lw * 4.8, hw = lw * 2.3
+    const ang = Math.atan2(y2 - y1, x2 - x1), hl = lw * 6.5, hw = lw * 3   // nét mảnh nên đầu mũi tên to hơn một chút cho dễ thấy
     g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2 - Math.cos(ang) * hl * 0.6, y2 - Math.sin(ang) * hl * 0.6); g.stroke()
     g.beginPath(); g.moveTo(x2, y2)
     g.lineTo(x2 - Math.cos(ang) * hl + Math.sin(ang) * hw, y2 - Math.sin(ang) * hl - Math.cos(ang) * hw)
     g.lineTo(x2 - Math.cos(ang) * hl - Math.sin(ang) * hw, y2 - Math.sin(ang) * hl + Math.cos(ang) * hw)
     g.closePath(); g.fill()
   }
-  g.save(); g.setLineDash([]); draw('rgba(255,255,255,0.9)', bold ? lw * 0.7 : lw * 0.9); g.restore()
+  g.save(); g.setLineDash([]); draw('rgba(255,255,255,0.9)', lw * 0.9); g.restore()   // viền trắng mờ phía dưới cho nổi trên nền tối
   draw(bold ? '#e00000' : '#e5322d', 0)
   return c
 }

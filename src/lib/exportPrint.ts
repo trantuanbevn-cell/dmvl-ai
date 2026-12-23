@@ -47,7 +47,7 @@ export async function buildScheduleHtml(d: ExportData, o: ExportOpts, print: boo
         const p = s.page_id ? pageById.get(s.page_id) : undefined
         if (!p && !s.view?.img) continue
         try {
-          const cv = await viewCanvas(p ? urls[p.image_path] : undefined, s.bbox!, s.view, s.view?.img ? urls[s.view.img] : undefined, shots.length > 1 ? 700 : 900, true)
+          const cv = await viewCanvas(p ? urls[p.image_path] : undefined, s.bbox!, s.view, s.view?.img ? urls[s.view.img] : undefined, shots.length >= 3 ? 320 : shots.length === 2 ? 440 : 620, true)
           img += `<img style="max-height:${hMax}px" src="${cv.toDataURL('image/jpeg', 0.92)}">` + (s.note ? `<small style="color:#c00;display:block">${esc(s.note)}</small>` : '')
         } catch { /* bỏ qua ảnh lỗi */ }
       }

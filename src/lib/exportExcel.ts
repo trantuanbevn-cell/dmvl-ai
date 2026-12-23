@@ -142,7 +142,7 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
         const pg = s.page_id ? pageById.get(s.page_id) : undefined
         const u = pg ? urls[pg.image_path] : s.view?.img ? urls[s.view.img] : undefined
         if (!u) continue
-        try { cvs.push(await viewCanvas(u, s.bbox!, s.view, s.view?.img ? urls[s.view.img] : undefined, shots.length > 1 ? 700 : 900, true)) } catch { /* bỏ qua ảnh lỗi */ }
+        try { cvs.push(await viewCanvas(u, s.bbox!, s.view, s.view?.img ? urls[s.view.img] : undefined, shots.length >= 3 ? 320 : shots.length === 2 ? 440 : 620, true)) } catch { /* bỏ qua ảnh lỗi */ }
       }
       const sizes = cvs.map(c => { const k = Math.min(boxW / c.width, hMax / c.height); return { w: c.width * k, h: c.height * k } })
       if (sizes.length) row.height = Math.max(row.height ?? 0, Math.ceil(sizes.reduce((s2, z) => s2 + z.h + 4, 8) * 0.75))
