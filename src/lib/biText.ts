@@ -2,7 +2,6 @@
 import { tx, type Lang } from './sections'
 import { translateLine } from './specTranslate'
 import { compEn } from './specs'
-import { STATUS_VN, STATUS_EN } from './types'
 import { CATEGORIES } from './codes'
 import type { Entry } from './types'
 
@@ -62,7 +61,7 @@ export function entryCells(e: Entry, L: Lang, occCats: string[], locs: { room: {
   const split = locs.length > 10 && !(allRooms > 1 && locs.length >= allRooms)
   const half = Math.ceil(locs.length / 2)
   const locNote = pair(e.loc_note_vn, e.loc_note_en, L)
-  const loc0: Seg[] = !locs.length ? pair('(chưa gán phòng)', '(no room assigned)', L)
+  const loc0: Seg[] = !locs.length ? []   // chưa gán phòng là việc nội bộ → để trống trong file xuất
     : allRooms > 1 && locs.length >= allRooms ? pair('★ Tất cả các phòng', '★ All rooms', L) // áp dụng cho mọi phòng → ghi gọn, không liệt kê
     : split ? roomLines(locs.slice(0, half)) : roomLines(locs)
   const loc: Seg[] = [...loc0, ...locNote]
@@ -73,7 +72,8 @@ export function entryCells(e: Entry, L: Lang, occCats: string[], locs: { room: {
   const originEn = (v: string) => v.replace(/hoặc tương đương/gi, 'or equivalent').replace(/\bViệt Nam\b/g, 'Vietnam').replace(/\bTrung Quốc\b/g, 'China').replace(/\bNhật Bản\b/g, 'Japan').replace(/\bHàn Quốc\b/g, 'South Korea').replace(/\bÝ\b/g, 'Italy').replace(/\bĐức\b/g, 'Germany').replace(/\bTây Ban Nha\b/g, 'Spain').replace(/\bThái Lan\b/g, 'Thailand').replace(/\bMalaysia\b/g, 'Malaysia').replace(/\bẤn Độ\b/g, 'India').replace(/\bThổ Nhĩ Kỳ\b/g, 'Turkey').replace(/\bPháp\b/g, 'France').replace(/\bMỹ\b/g, 'USA').replace(/\bĐài Loan\b/g, 'Taiwan').replace(/\bchâu Âu\b/gi, 'Europe').replace(/\bnhập khẩu\b/gi, 'imported')
   const o = (e.origin ?? '').trim(), b = (e.brand ?? '').trim()   // dòng 1: xuất xứ; dòng 2: hãng / thương hiệu – luôn kèm nhãn
   const brand = [...(o ? pair(`Xuất xứ: ${o}`, `Origin: ${originEn(o)}`, L) : []), ...(b ? pair(`Thương hiệu: ${b}`, `Brand: ${b}`, L) : [])]
-  const note = [...pair(e.note_vn, e.note_en, L), ...(e.status !== 'approved' ? pair(`[${STATUS_VN[e.status]}]`, `[${STATUS_EN[e.status]}]`, L) : [])]
+  // File xuất là hồ sơ gửi CĐT: KHÔNG kèm trạng thái nội bộ ([Chờ duyệt], [Cần TVTK xem lại]…) – trạng thái chỉ xem trong phần mềm
+  const note = pair(e.note_vn, e.note_en, L)
   return { cat, loc, loc2, spec, brand, note }
 }
 export const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u.slice(0, 30) } }

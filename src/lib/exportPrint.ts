@@ -8,7 +8,6 @@ import { locationsOf, locationLines } from './locations'
 import { filterEntries, ExportData, exportBaseName } from './exportExcel'
 import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, pair, hostOf, type Seg } from './biText'
-import { STATUS_VN, STATUS_EN } from './types'
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!)).replace(/\n/g, '<br>')
 

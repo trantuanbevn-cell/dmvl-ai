@@ -9,7 +9,6 @@ import { locationsOf, locationLines } from './locations'
 import { finishLines } from './finishCheck'
 import { allRoomsCount, entryCells, setLines, splitBoth, wrapCount, fitWidth, hostOf, pair, type Seg, type EntryCells } from './biText'
 import type { Project, Room, Page, Entry, Occurrence } from './types'
-import { STATUS_VN, STATUS_EN, SOURCE_VN, SOURCE_EN } from './types'
 import { saveBlob } from './saveFile'
 import { shotForExport } from './shotPick'
 
@@ -112,7 +111,7 @@ async function fillSheet(ws: ExcelJS.Worksheet, groups: Grp[], x: Ctx, title: st
       const cl = cells.get(e.id)!
       const sy = symbolOf(e, L, sym.legacy, sym.en)
       const v: Record<string, any> = { stt, sym: sy, mavl: vlLines(e.product_code, sy).join('\n'), qty: e.qty != null ? `${e.qty}${e.unit ? ' ' + e.unit : ''}` : '',
-        q_qty: e.qty, q_unit: e.unit, i_src: (L === 'en' ? SOURCE_EN : SOURCE_VN)[e.source], i_st: (L === 'en' ? STATUS_EN : STATUS_VN)[e.status], i_flag: e.qty_flag === 'ok' ? 'OK' : '⚠' }
+        q_qty: e.qty, q_unit: e.unit }
       const row = ws.getRow(r)
       cols.forEach((col, i) => {
         const c = row.getCell(i + 1)
