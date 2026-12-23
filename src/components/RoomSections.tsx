@@ -23,7 +23,7 @@ import { CATEGORIES, CATEGORY_GROUPS } from '../lib/codes'
 import { groupBySection, sectionOf, allSections, sectionTitle, bandTitle, legacyCodes, symbolOf, symbolMap, BANDS, bandKeys, type Lang } from '../lib/sections'
 import { locationsOf } from '../lib/locations'
 import { shotsAll } from '../lib/shotPick'
-import { approveEntries } from '../lib/approve'
+import { approveEntries, lockSymbols, unlockedApproved } from '../lib/approve'
 import type { ProjectData } from '../lib/useProject'
 import type { Entry, Occurrence, Room } from '../lib/types'
 import { missingPairs, locateMissingShots } from '../lib/locateShots'
@@ -419,6 +419,8 @@ export default function RoomSections({ d, room, lang, filter, sel, onPick, onDet
   if (!secs.length) return <div className="muted small" style={{ padding: 12 }}>Chưa có hạng mục nào{filter !== 'all' ? ' khớp bộ lọc' : ''}.</div>
   return (
     <div className="sec-wrap">
+      {canEdit && (() => { const u = unlockedApproved(d.entries); return u.length ? <div className="lock-bar">🔒 <b>{u.length} mã đã duyệt chưa khoá ký hiệu</b> – các mã này vẫn bị đánh số lại khi thêm/bớt vật liệu khác.
+        <button className="btn sm" style={{ marginLeft: 8 }} onClick={async () => { if (!confirm(`Khoá ký hiệu hiện tại cho ${u.length} mã đã duyệt?\n\nSau khi khoá, thêm vật liệu mới vào cùng nhóm sẽ KHÔNG làm nhảy số của các mã này nữa.`)) return; const er = await lockSymbols(u, d.entries); if (er) alert(er.message); else d.reload() }}>Khoá ký hiệu {u.length} mã</button></div> : null })()}
       {qm && <QuickMergeDialog d={d} src={qm.src} tgt={qm.tgt} onClose={() => setQm(null)} />}
       {sortSec && <SortSectionDialog d={d} title={sortSec.title} sectionKey={sortSec.key} items={sortSec.items} onClose={() => setSortSec(null)} onApply={applySorted} />}
       {splitSrc && <SplitEntryDialog d={d} src={splitSrc} onClose={() => setSplitSrc(null)} />}

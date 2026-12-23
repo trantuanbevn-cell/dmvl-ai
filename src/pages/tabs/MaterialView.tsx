@@ -10,7 +10,6 @@ import SectionNames from '../../components/SectionNames'
 import NewSection from '../../components/NewSection'
 import BandManager, { saveLayout } from '../../components/BandManager'
 import RoomSections from '../../components/RoomSections'
-import { lockSymbols, unlockedApproved } from '../../lib/approve'
 import AddMaterial, { type AddPreset } from '../../components/AddMaterial'
 import type { ProjectData } from '../../lib/useProject'
 import type { Entry } from '../../lib/types'
@@ -103,10 +102,6 @@ export default function MaterialView({ d }: { d: ProjectData }) {
         <div className="card">
           <h3 style={{ marginTop: 0 }}>{curSec ? sectionTitle(curSec, lang) : 'Tất cả vật liệu'}{room ? <span className="muted"> · {room.code} {room.name_vn}</span> : <span className="muted"> · tất cả phòng</span>}</h3>
           <p className="small muted" style={{ marginTop: 0 }}>Bảng trình bày đúng như khi xuất file; cột “Vị trí” liệt kê các phòng dùng vật liệu này.</p>
-          {canEdit && (() => { const n = unlockedApproved(d.entries).length; return n ? <p className="small" style={{ marginTop: -6 }}><button className="btn sm" title="Ghi lại ký hiệu hiện tại cho các mã đã duyệt, để sau này thêm vật liệu mới không làm nhảy số của chúng" onClick={async () => {
-            if (!confirm(`Khoá ký hiệu hiện tại cho ${n} mã đã duyệt?\n\nSau khi khoá, thêm vật liệu mới vào cùng nhóm sẽ KHÔNG làm nhảy số của các mã này nữa.`)) return
-            const er = await lockSymbols(unlockedApproved(d.entries), d.entries); if (er) alert(er.message); else d.reload()
-          }}>🔒 Khoá ký hiệu {n} mã đã duyệt</button></p> : null })()}
           {curSec?.custom && !live.some(e => sectionOf(e).key === curSec.key) && <div className="muted small" style={{ padding: '10px 0' }}>Nhóm này chưa có vật liệu. Bấm “＋ Thêm vật liệu” bên dưới, hoặc vào cột “Hạng mục” của một vật liệu khác để chuyển nó sang nhóm này.
             {canEdit && <div style={{ marginTop: 8 }}><button className="btn primary sm" onClick={() => setDlg({ section_key: curSec.key, group: curSec.groups[0], category: 'decor', name: '', hint: `Thêm vật liệu đầu tiên vào nhóm “${sectionTitle(curSec, lang)}”.` })}>＋ Thêm vật liệu</button></div>}</div>}
           <RoomSections d={d} room={room} only={only || undefined} lang={lang} filter={flt} sel={sel} onPick={o => setSel(o.entry_id)} onDetail={id => setSel(id)} onRemove={() => {}} onAdd={setDlg} />
